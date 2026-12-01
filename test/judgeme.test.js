@@ -65,3 +65,30 @@ test("getProductReviews refuses bad handles before calling Judge.me", async () =
   await assert.rejects(getProductReviews("../products"), (e) => e.status === 400);
   await assert.rejects(getProductReviews("Bad Handle"), (e) => e.status === 400);
 });
+
+const { validateReview } = require("../lib/judgeme");
+const { tokenFrom } = require("../lib/customerAccount");
+
+test("validateReview cleans text and checks stars and lengths", () => {
+  assert.deepEqual(validateReview({ rating: 4, title: "  Very   good ", body: " Works well for me.\r\n\r\n\r\n\r\nWill buy again. " }), {
+    rating: 4,
+    title: "Very good",
+    body: "Works well for me.\n\nWill buy again.",
+  });
+  assert.ok(validateReview({ rating: 0, body: "long enough text" }).error);
+  assert.ok(validateReview({ rating: 4.5, body: "long enough text" }).error);
+  assert.ok(validateReview({ rating: "5", body: "short" }).error);
+  assert.ok(validateReview({ rating: 5, title: "x".repeat(101), body: "long enough text" }).error);
+  assert.ok(validateReview({ rating: 5, body: "x".repeat(3001) }).error);
+  assert.equal(validateReview({ rating: "5", body: "long enough text" }).rating, 5);
+  assert.ok(validateReview(null).error);
+});
+
+test("tokenFrom accepts a bare or Bearer token and rejects junk", () => {
+  assert.equal(tokenFrom("shcat_abcdefghijklmnopqrstuvwxyz"), "shcat_abcdefghijklmnopqrstuvwxyz");
+  assert.equal(tokenFrom("Bearer shcat_abcdefghijklmnopqrstuvwxyz"), "shcat_abcdefghijklmnopqrstuvwxyz");
+  assert.equal(tokenFrom(""), null);
+  assert.equal(tokenFrom(undefined), null);
+  assert.equal(tokenFrom("short"), null);
+  assert.equal(tokenFrom("has spaces in it which is not a token"), null);
+});
