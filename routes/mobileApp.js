@@ -1,0 +1,179 @@
+// Mobile app content: the public config the app reads, and the portal's
+// Mobile app page (banners and collection lists). See lib/mobileApp.js.
+const multer = require("multer");
+const { requireAdmin } = require("../lib/auth");
+const { queryAsync } = require("../lib/db");
+const { log } = require("../lib/log");
+const { adminName } = require("../lib/settings");
+const m = require("../lib/mobileApp");
+
+const STOREFRONT_API_VERSION = "2026-01";
+
+// Kept in memory so the bytes are checked (real JPEG/PNG/WebP) before anything is written.
+const bannerUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: m.MAX_BANNER_BYTES, files: 1 } });
+
+function receiveImage(req, res, next) {
+  bannerUpload.single("image")(req, res, (err) => {
+    if (!err) return next();
+    const msg = err.code === "LIMIT_FILE_SIZE" ? "Image must be 5 MB or smaller." : "Couldn't read the upload.";
+    res.status(400).json({ error: msg });
+  });
+}
+
+const parseId = (v) => {
+  const id = parseInt(v, 10);
+  return Number.isInteger(id) && id > 0 ? id : null;
+};
+
+module.exports = function register(app) {
+  // ── Public: what the app shows ──────────────────────────────────────────────
+  // No auth: it holds only what the app displays anyway. Cached briefly so a
+  // busy day doesn't hit the DB on every app launch.
+  app.get("/api/app/config", async (req, res) => {
+    try {
+      const [rows, config] = await Promise.all([m.listBanners(), m.readConfig()]);
+      const base = m.publicBase(req);
+      const today = m.manilaToday();
+      const banners = rows
+        .map((r) => m.bannerJson(r, base, today))
+        .filter((b) => b.state === "live")
+        .map(({ id, image, width, height, alt, link }) => ({ id, image, width, height, alt, link }));
+      res.set("Cache-Control", "public, max-age=300");
+      res.json({ version: 1, banners, shopCollections: config.shopCollections, homeCollections: config.homeCollections });
+    } catch (err) {
+      log("error", "app_config_failed", { message: err.message });
+      res.status(500).json({ error: "Couldn't load app settings." });
+    }
+  });
+
+  // ── Portal ──────────────────────────────────────────────────────────────────
+  app.get("/api/mobile-app", requireAdmin, async (req, res) => {
+    try {
+      const [rows, config] = await Promise.all([m.listBanners(), m.readConfig()]);
+      const base = m.publicBase(req);
+      const today = m.manilaToday();
+      res.json({ banners: rows.map((r) => m.bannerJson(r, base, today)), config, today, maxBanners: m.MAX_BANNERS });
+    } catch (err) {
+      log("error", "mobile_app_load_failed", { message: err.message });
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // Store collections to pick from. Read through the Storefront API (as the app
+  // does), so the list is exactly the collections the app can show. Uses the
+  // public SHOPIFY_STOREFRONT_TOKEN (Headless channel) when set, else Shopify's
+  // tokenless access.
+  app.get("/api/mobile-app/collections", requireAdmin, async (_req, res) => {
+    const shop = process.env.SHOPIFY_SHOP_DOMAIN;
+    if (!shop) return res.status(503).json({ error: "SHOPIFY_SHOP_DOMAIN is not set on the server." });
+    try {
+      const token = process.env.SHOPIFY_STOREFRONT_TOKEN;
+      const r = await fetch(`https://${shop}/api/${STOREFRONT_API_VERSION}/graphql.json`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...(token ? { "X-Shopify-Storefront-Access-Token": token } : {}) },
+        body: JSON.stringify({ query: "{ collections(first: 100, sortKey: TITLE) { nodes { handle title } } }" }),
+      });
+      const json = await r.json().catch(() => ({}));
+      if (!r.ok || json.errors?.length) throw new Error(json.errors?.[0]?.message || `Storefront API ${r.status}`);
+      res.json({ collections: json.data.collections.nodes.map((c) => ({ handle: c.handle, title: c.title })) });
+    } catch (err) {
+      log("error", "mobile_app_collections_failed", { message: err.message });
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.post("/api/mobile-app/banners", requireAdmin, receiveImage, async (req, res) => {
+    if (!req.file) return res.status(400).json({ error: "Choose an image." });
+    const info = m.imageInfo(req.file.buffer);
+    if (!info || !info.width || !info.height) return res.status(400).json({ error: "Image must be a JPEG, PNG or WebP file." });
+    if (info.width < 600) return res.status(400).json({ error: `Image is ${info.width}px wide; use at least 600px (1200px recommended).` });
+    const fields = m.validateBannerFields(req.body);
+    if (fields.error) return res.status(400).json({ error: fields.error });
+    try {
+      const [{ n }] = await queryAsync("SELECT COUNT(*) AS n FROM mobile_banners");
+      if (n >= m.MAX_BANNERS) return res.status(400).json({ error: `At most ${m.MAX_BANNERS} banners. Delete an old one first.` });
+      const fileName = await m.saveBannerFile(req.file.buffer, info.ext);
+      const v = fields.value;
+      const r = await queryAsync(
+        `INSERT INTO mobile_banners (file_name, width, height, alt, link_type, link_value, starts_on, ends_on, active, sort_order, updated_by)
+         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(MAX(sort_order), 0) + 1, ? FROM mobile_banners`,
+        [fileName, info.width, info.height, v.alt, v.link_type, v.link_value, v.starts_on, v.ends_on, v.active, adminName(req)],
+      );
+      log("info", "mobile_banner_added", { id: r.insertId, width: info.width, height: info.height, by: adminName(req) });
+      res.json({ success: true, id: r.insertId });
+    } catch (err) {
+      log("error", "mobile_banner_add_failed", { message: err.message });
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.patch("/api/mobile-app/banners/:id", requireAdmin, async (req, res) => {
+    const id = parseId(req.params.id);
+    if (!id) return res.status(400).json({ error: "Invalid id" });
+    const fields = m.validateBannerFields(req.body || {});
+    if (fields.error) return res.status(400).json({ error: fields.error });
+    const v = fields.value;
+    try {
+      const r = await queryAsync(
+        `UPDATE mobile_banners SET alt = ?, link_type = ?, link_value = ?, starts_on = ?, ends_on = ?, active = ?, updated_by = ? WHERE id = ?`,
+        [v.alt, v.link_type, v.link_value, v.starts_on, v.ends_on, v.active, adminName(req), id],
+      );
+      if (!r.affectedRows) return res.status(404).json({ error: "Not found" });
+      log("info", "mobile_banner_updated", { id, by: adminName(req) });
+      res.json({ success: true });
+    } catch (err) {
+      log("error", "mobile_banner_update_failed", { id, message: err.message });
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.delete("/api/mobile-app/banners/:id", requireAdmin, async (req, res) => {
+    const id = parseId(req.params.id);
+    if (!id) return res.status(400).json({ error: "Invalid id" });
+    try {
+      const rows = await queryAsync("SELECT file_name FROM mobile_banners WHERE id = ?", [id]);
+      if (!rows.length) return res.status(404).json({ error: "Not found" });
+      await queryAsync("DELETE FROM mobile_banners WHERE id = ?", [id]);
+      await m.deleteBannerFile(rows[0].file_name);
+      log("info", "mobile_banner_deleted", { id, by: adminName(req) });
+      res.json({ success: true });
+    } catch (err) {
+      log("error", "mobile_banner_delete_failed", { id, message: err.message });
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // Body { ids: [3, 1, 2] }: the full banner order.
+  app.put("/api/mobile-app/banners/order", requireAdmin, async (req, res) => {
+    const ids = Array.isArray(req.body?.ids) ? req.body.ids.map(parseId) : null;
+    if (!ids || ids.some((x) => !x) || new Set(ids).size !== ids.length) return res.status(400).json({ error: "Invalid order." });
+    try {
+      for (const [i, id] of ids.entries()) await queryAsync("UPDATE mobile_banners SET sort_order = ? WHERE id = ?", [i + 1, id]);
+      res.json({ success: true });
+    } catch (err) {
+      log("error", "mobile_banner_order_failed", { message: err.message });
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // Body { shopCollections?: [handles], homeCollections?: [handles] }.
+  app.put("/api/mobile-app/config", requireAdmin, async (req, res) => {
+    const body = req.body || {};
+    const values = {};
+    for (const [field, label] of [["shopCollections", "Shop page"], ["homeCollections", "Home shortcuts"]]) {
+      if (!(field in body)) continue;
+      const r = m.validateHandles(body[field], label);
+      if (r.error) return res.status(400).json({ error: r.error });
+      values[field] = r.value;
+    }
+    if (!Object.keys(values).length) return res.status(400).json({ error: "Nothing to save." });
+    try {
+      await m.writeConfig(values, adminName(req));
+      log("info", "mobile_app_config_saved", { fields: Object.keys(values), by: adminName(req) });
+      res.json({ success: true });
+    } catch (err) {
+      log("error", "mobile_app_config_save_failed", { message: err.message });
+      res.status(500).json({ error: err.message });
+    }
+  });
+};
