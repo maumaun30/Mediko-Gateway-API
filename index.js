@@ -23,6 +23,7 @@ const { TESTING_MODE } = require("./lib/config");
 const { ensureBlastTables } = require("./lib/emailBlasts");
 const { RECORD_TABLES } = require("./lib/inbox");
 const { handleChatEvent, handleOrderStatus } = require("./lib/liveChat");
+const { ensureMobileAppTables, MEDIA_DIR: APP_MEDIA_DIR, MEDIA_ROUTE: APP_MEDIA_ROUTE } = require("./lib/mobileApp");
 const { ensureSmsBlastTables, ensureSmsTable, handleFulfillmentCreateWebhook } = require("./lib/sms");
 const { ensureTemplatesTable } = require("./lib/templates");
 
@@ -160,6 +161,7 @@ db.getConnection((err, conn) => {
     ensureBlastTables();
     ensureSmsTable();
     ensureSmsBlastTables();
+    ensureMobileAppTables();
   }
 });
 
@@ -188,6 +190,19 @@ require("./routes/settings")(app);
 
 
 app.use("/view-uploads", express.static(path.join(__dirname, "uploads")));
+
+// Mobile app banner images (public; names are random and never reused, so they
+// can be cached for a long time).
+app.use(
+  APP_MEDIA_ROUTE,
+  express.static(APP_MEDIA_DIR, {
+    index: false,
+    dotfiles: "deny",
+    immutable: true,
+    maxAge: "30d",
+    setHeaders: (res) => res.setHeader("X-Content-Type-Options", "nosniff"),
+  }),
+);
 
 // ── POST /api/apply ───────────────────────────────────────────────────────────
 require("./routes/forms")(app);
@@ -411,6 +426,9 @@ require("./routes/liveChat")(app);
 
 // ── /api/sms/* (admin) ────────────────────────────────────────────────────────
 require("./routes/sms")(app);
+
+// ── Mobile app content (public /api/app/config + portal page) ─────────────────
+require("./routes/mobileApp")(app);
 
 
 

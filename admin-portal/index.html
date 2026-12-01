@@ -33,6 +33,9 @@
     .chat-row { border-bottom: 1px solid #f1f1f1; }
     .chat-msgs { display: flex; flex-direction: column; gap: 8px; padding: 12px; }
     .chat-msg { max-width: 72%; }
+    /* Mobile app page: banner thumbnails keep the image's own shape. */
+    .app-banner-thumb { width: 160px; height: auto; border-radius: 8px; display: block; flex: none; border: 1px solid #e3e3e3; }
+    .app-banner-preview { width: 100%; height: auto; border-radius: 8px; display: block; }
     .chat-pv-img { width: 48px; height: 48px; object-fit: cover; border-radius: 8px; flex: none; display: block; }
     .chat-pv-text { min-width: 0; }
     .chat-pv-text .cell-one { max-width: 100%; }
@@ -59,6 +62,7 @@
     <s-link href="/admin-dashboard/blasts">Email/SMS Blasts</s-link>
     <s-link href="/admin-dashboard/shipping-sms">Shipping SMS</s-link>
     <s-link href="/admin-dashboard/templates">Templates</s-link>
+    <s-link href="/admin-dashboard/mobile-app">Mobile app</s-link>
     <s-link href="/admin-dashboard/settings">Settings</s-link>
   </s-app-nav>
 
@@ -258,6 +262,7 @@
     [/^\/blasts\/(email|sms)\/(\d+)$/, viewBlastDetail],
     [/^\/shipping-sms$/, viewShippingSms],
     [/^\/templates$/, viewTemplates],
+    [/^\/mobile-app$/, viewMobileApp],
     [/^\/settings$/, viewSettings],
   ];
 
@@ -1853,6 +1858,261 @@
     vals.push('23:59');
     if (current && HHMM_RE.test(current) && !vals.includes(current)) vals.push(current);
     return vals.sort().map((v) => [v, v === '23:59' ? '11:59 PM (end of day)' : fmt(v)]);
+  }
+
+  // ── Mobile app (banners + collections the app shows) ──────────────────────
+  // Everything here is read by the app from the public /api/app/config.
+  const BANNER_STATE_TONES = { live: 'success', scheduled: 'info', ended: 'neutral', hidden: 'neutral' };
+  const LINK_LABELS = { none: 'No link', collection: 'Collection', product: 'Product', url: 'Web page' };
+
+  async function viewMobileApp() {
+    const data = await api('/api/mobile-app');
+    let collections = null; // [{ handle, title, products }] once loaded
+    let collectionsError = '';
+    const lists = { shopCollections: [...data.config.shopCollections], homeCollections: [...data.config.homeCollections] };
+    const titleOf = (h) => collections?.find((c) => c.handle === h)?.title || h;
+
+    const block = (heading, text, inner) => `
+      <s-grid gap="base" gridTemplateColumns="repeat(auto-fit, minmax(16rem, 1fr))">
+        <s-box padding="small-200"><s-stack gap="small-200"><s-heading>${esc(heading)}</s-heading><s-paragraph color="subdued">${esc(text)}</s-paragraph></s-stack></s-box>
+        <s-section>${inner}</s-section>
+      </s-grid>`;
+
+    const linkText = (b) => {
+      if (!b.link) return 'No link';
+      if (b.link.type === 'collection') return `Collection: ${titleOf(b.link.value)}`;
+      return `${LINK_LABELS[b.link.type]}: ${b.link.value}`;
+    };
+    const dates = (b) => b.starts_on || b.ends_on ? `${b.starts_on ? fmtDay(b.starts_on + 'T00:00') : 'Now'} – ${b.ends_on ? fmtDay(b.ends_on + 'T00:00') : 'no end'}` : 'Always';
+
+    const bannerRows = () => data.banners.length ? data.banners.map((b, i) => `
+      <s-stack direction="inline" gap="base" alignItems="center" justifyContent="space-between">
+        <s-stack direction="inline" gap="base" alignItems="center">
+          <img class="app-banner-thumb" src="${esc(b.image)}" alt="">
+          <s-stack gap="none">
+            <s-text type="strong">${esc(b.alt || 'Banner')}</s-text>
+            <s-text color="subdued">${esc(linkText(b))}</s-text>
+            <s-text color="subdued">${esc(dates(b))} · ${num(b.width)} × ${num(b.height)} px</s-text>
+          </s-stack>
+        </s-stack>
+        <s-stack direction="inline" gap="small-200" alignItems="center">
+          <s-badge tone="${BANNER_STATE_TONES[b.state] || 'neutral'}">${esc(cap(b.state))}</s-badge>
+          <s-button variant="tertiary" icon="arrow-up" accessibilityLabel="Move up" data-move="${i}:-1" ${i === 0 ? 'disabled' : ''}></s-button>
+          <s-button variant="tertiary" icon="arrow-down" accessibilityLabel="Move down" data-move="${i}:1" ${i === data.banners.length - 1 ? 'disabled' : ''}></s-button>
+          <s-button data-edit="${b.id}">Edit</s-button>
+          <s-button tone="critical" data-delete="${b.id}">Delete</s-button>
+        </s-stack>
+      </s-stack>`).join('<s-divider></s-divider>')
+      : '<s-paragraph color="subdued">No banners yet. The app shows its built-in banner until you add one.</s-paragraph>';
+
+    const listEditor = (field) => {
+      const list = lists[field];
+      const options = (collections || []).filter((c) => !list.includes(c.handle));
+      return `<s-stack gap="base">
+        ${list.length ? list.map((h, i) => `
+          <s-stack direction="inline" gap="small-200" alignItems="center" justifyContent="space-between">
+            <s-text>${esc(titleOf(h))}${collections && !collections.some((c) => c.handle === h) ? ' <s-badge tone="warning">Not found in store</s-badge>' : ''}</s-text>
+            <s-stack direction="inline" gap="small-200">
+              <s-button variant="tertiary" icon="arrow-up" accessibilityLabel="Move up" data-list="${field}" data-lmove="${i}:-1" ${i === 0 ? 'disabled' : ''}></s-button>
+              <s-button variant="tertiary" icon="arrow-down" accessibilityLabel="Move down" data-list="${field}" data-lmove="${i}:1" ${i === list.length - 1 ? 'disabled' : ''}></s-button>
+              <s-button variant="tertiary" icon="x" accessibilityLabel="Remove" data-list="${field}" data-lremove="${i}"></s-button>
+            </s-stack>
+          </s-stack>`).join('') : '<s-paragraph color="subdued">None picked: the app shows all collections.</s-paragraph>'}
+        ${collections
+          ? `<s-stack direction="inline" gap="small-200" alignItems="end">
+              <s-select id="add-${field}" label="Add a collection">
+                <s-option value="">Choose…</s-option>
+                ${options.map((c) => `<s-option value="${esc(c.handle)}">${esc(c.title)}${c.products != null ? ` (${num(c.products)})` : ''}</s-option>`).join('')}
+              </s-select>
+            </s-stack>`
+          : `<s-text color="subdued">${collectionsError ? `Couldn’t load store collections: ${esc(collectionsError)}` : 'Loading store collections…'}</s-text>`}
+        <s-stack direction="inline" gap="small-200">
+          <s-button variant="primary" data-save="${field}">Save</s-button>
+        </s-stack>
+      </s-stack>`;
+    };
+
+    const render = () => {
+      $app.innerHTML = `<s-page heading="Mobile app">
+        <s-stack gap="large">
+          ${pageTitle('Mobile app')}
+          <s-banner tone="info">What you change here shows in the Mediko app within about 5 minutes. Nothing changes on the website.</s-banner>
+          ${block('Home banners', `Shown at the top of the app’s Home screen, in this order. Use the website banner image (1200 × 393 px works best). JPEG, PNG or WebP, up to 5 MB. Up to ${data.maxBanners} banners.`,
+            `<s-stack gap="base">${bannerRows()}
+              <s-stack direction="inline"><s-button id="add-banner" ${data.banners.length >= data.maxBanners ? 'disabled' : ''}>Add banner</s-button></s-stack>
+            </s-stack>`)}
+          ${block('Shop page collections', 'Collections listed on the app’s Shop tab, in this order. Leave empty to show every collection.', listEditor('shopCollections'))}
+          ${block('Home shortcuts', 'The collection buttons under the banner on the app’s Home screen, in this order. Leave empty to show every collection.', listEditor('homeCollections'))}
+        </s-stack>
+        ${bannerModal()}
+        <s-modal id="banner-delete-modal" heading="Delete this banner?">
+          <s-paragraph>The image is deleted and the banner disappears from the app.</s-paragraph>
+          <s-button slot="primary-action" variant="primary" tone="critical" id="banner-delete-confirm">Delete</s-button>
+          <s-button slot="secondary-actions" commandFor="banner-delete-modal" command="--hide">Cancel</s-button>
+        </s-modal>
+      </s-page>`;
+      wire();
+    };
+
+    function bannerModal() {
+      return `<s-modal id="banner-modal" heading="Banner">
+        <s-stack gap="base">
+          <div id="banner-file-wrap"><s-stack gap="small-200">
+            <s-text type="strong">Image</s-text>
+            <input type="file" id="banner-file" accept="image/jpeg,image/png,image/webp">
+            <img id="banner-preview" class="app-banner-preview" alt="" hidden>
+          </s-stack></div>
+          <s-text-field id="banner-alt" label="Description" details="Read aloud by screen readers, e.g. “Genacol 20% off”." maxLength="200"></s-text-field>
+          <s-select id="banner-link-type" label="When tapped, open">
+            ${Object.entries(LINK_LABELS).map(([k, v]) => `<s-option value="${k}">${esc(v)}</s-option>`).join('')}
+          </s-select>
+          <div id="banner-link-value"></div>
+          <s-grid gap="base" gridTemplateColumns="1fr 1fr">
+            <s-date-field id="banner-start" label="Show from" details="Leave empty to start now."></s-date-field>
+            <s-date-field id="banner-end" label="Show until" details="Leave empty for no end."></s-date-field>
+          </s-grid>
+          <s-switch id="banner-active" label="Show in the app" checked></s-switch>
+        </s-stack>
+        <s-button slot="primary-action" variant="primary" id="banner-save">Save</s-button>
+        <s-button slot="secondary-actions" commandFor="banner-modal" command="--hide">Cancel</s-button>
+      </s-modal>`;
+    }
+
+    function renderLinkValue(type, value = '') {
+      const host = byId('banner-link-value');
+      if (type === 'collection') {
+        host.innerHTML = collections
+          ? `<s-select id="banner-link" label="Collection"><s-option value="">Choose…</s-option>${collections.map((c) =>
+              `<s-option value="${esc(c.handle)}" ${c.handle === value ? 'selected' : ''}>${esc(c.title)}</s-option>`).join('')}</s-select>`
+          : `<s-text-field id="banner-link" label="Collection handle" value="${esc(value)}" details="From the collection’s web address: store.mediko.ph/collections/<handle>"></s-text-field>`;
+      } else if (type === 'product') {
+        host.innerHTML = `<s-text-field id="banner-link" label="Product handle" value="${esc(value)}" details="From the product’s web address: store.mediko.ph/products/<handle>"></s-text-field>`;
+      } else if (type === 'url') {
+        host.innerHTML = `<s-url-field id="banner-link" label="Web address" value="${esc(value)}" placeholder="https://"></s-url-field>`;
+      } else host.innerHTML = '';
+    }
+
+    let editing = null; // banner being edited, or null when adding
+    function openBanner(b) {
+      editing = b;
+      byId('banner-modal').heading = b ? 'Edit banner' : 'Add banner';
+      byId('banner-file-wrap').hidden = Boolean(b);
+      const file = byId('banner-file');
+      file.value = '';
+      const preview = byId('banner-preview');
+      preview.hidden = !b;
+      if (b) preview.src = b.image;
+      byId('banner-alt').value = b?.alt || '';
+      byId('banner-link-type').value = b?.link?.type || 'none';
+      renderLinkValue(b?.link?.type || 'none', b?.link?.value || '');
+      byId('banner-start').value = b?.starts_on || '';
+      byId('banner-end').value = b?.ends_on || '';
+      byId('banner-active').checked = b ? b.active : true;
+      byId('banner-alt').error = '';
+      showModal('banner-modal');
+    }
+
+    async function saveBanner() {
+      const fields = {
+        alt: String(byId('banner-alt').value || '').trim(),
+        link_type: byId('banner-link-type').value || 'none',
+        link_value: String(byId('banner-link')?.value || '').trim(),
+        starts_on: byId('banner-start').value || '',
+        ends_on: byId('banner-end').value || '',
+        active: Boolean(byId('banner-active').checked),
+      };
+      const btn = byId('banner-save');
+      btn.loading = true;
+      try {
+        if (editing) {
+          await api(`/api/mobile-app/banners/${editing.id}`, { method: 'PATCH', body: fields });
+        } else {
+          const file = byId('banner-file').files[0];
+          if (!file) { toast('Choose an image first', true); return; }
+          const form = new FormData();
+          form.append('image', file);
+          Object.entries(fields).forEach(([k, v]) => form.append(k, String(v)));
+          // Plain fetch (multipart); App Bridge still adds the session token.
+          const res = await fetch('/api/mobile-app/banners', { method: 'POST', body: form });
+          const json = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(json.error || `Server error ${res.status}`);
+        }
+        hideModal('banner-modal');
+        toast(editing ? 'Banner saved' : 'Banner added');
+        viewMobileApp();
+      } catch (err) {
+        toast(`Couldn’t save: ${err.message}`, true);
+      } finally { btn.loading = false; }
+    }
+
+    let deleting = null;
+    function wire() {
+      on('add-banner', 'click', () => openBanner(null));
+      on('banner-save', 'click', saveBanner);
+      on('banner-link-type', 'change', (e) => renderLinkValue(e.currentTarget.value));
+      on('banner-file', 'change', (e) => {
+        const f = e.currentTarget.files[0];
+        const preview = byId('banner-preview');
+        if (!f) { preview.hidden = true; return; }
+        preview.src = URL.createObjectURL(f);
+        preview.hidden = false;
+      });
+      onAll('[data-edit]', 'click', (e) => openBanner(data.banners.find((b) => b.id === Number(e.currentTarget.dataset.edit))));
+      onAll('[data-delete]', 'click', (e) => { deleting = Number(e.currentTarget.dataset.delete); showModal('banner-delete-modal'); });
+      on('banner-delete-confirm', 'click', async () => {
+        loading(true);
+        try {
+          await api(`/api/mobile-app/banners/${deleting}`, { method: 'DELETE' });
+          hideModal('banner-delete-modal');
+          toast('Banner deleted');
+          viewMobileApp();
+        } catch (err) { toast(`Couldn’t delete: ${err.message}`, true); } finally { loading(false); }
+      });
+      onAll('[data-move]', 'click', async (e) => {
+        const [i, d] = e.currentTarget.dataset.move.split(':').map(Number);
+        const ids = data.banners.map((b) => b.id);
+        [ids[i], ids[i + d]] = [ids[i + d], ids[i]];
+        loading(true);
+        try {
+          await api('/api/mobile-app/banners/order', { method: 'PUT', body: { ids } });
+          viewMobileApp();
+        } catch (err) { toast(`Couldn’t reorder: ${err.message}`, true); } finally { loading(false); }
+      });
+      // Collection lists change locally until Save.
+      onAll('[data-lmove]', 'click', (e) => {
+        const list = lists[e.currentTarget.dataset.list];
+        const [i, d] = e.currentTarget.dataset.lmove.split(':').map(Number);
+        [list[i], list[i + d]] = [list[i + d], list[i]];
+        render();
+      });
+      onAll('[data-lremove]', 'click', (e) => {
+        lists[e.currentTarget.dataset.list].splice(Number(e.currentTarget.dataset.lremove), 1);
+        render();
+      });
+      ['shopCollections', 'homeCollections'].forEach((field) => on(`add-${field}`, 'change', (e) => {
+        const h = e.currentTarget.value;
+        if (h && !lists[field].includes(h)) lists[field].push(h);
+        render();
+      }));
+      onAll('[data-save]', 'click', async (e) => {
+        const field = e.currentTarget.dataset.save;
+        const btn = e.currentTarget;
+        btn.loading = true;
+        try {
+          await api('/api/mobile-app/config', { method: 'PUT', body: { [field]: lists[field] } });
+          data.config[field] = [...lists[field]];
+          toast('Saved');
+        } catch (err) { toast(`Couldn’t save: ${err.message}`, true); } finally { btn.loading = false; }
+      });
+    }
+
+    render();
+    try {
+      ({ collections } = await api('/api/mobile-app/collections'));
+    } catch (err) {
+      collectionsError = err.message;
+    }
+    render();
   }
 
   async function viewSettings() {
