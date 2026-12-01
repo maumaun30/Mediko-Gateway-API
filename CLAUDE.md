@@ -124,11 +124,11 @@ Staff manage what the Mediko mobile app (repo `mediko-app`) shows on the portal'
 - **Links** are checked by `validateBannerFields`: collection/product handles must match `^[a-z0-9][a-z0-9-]*$`, web links must be `https://`.
 - **Admin routes** (`requireAdmin`): `GET /api/mobile-app` (all banners with `state`: live / scheduled / ended / hidden, plus config), `GET /api/mobile-app/collections` (picker list via the **Storefront** API on `SHOPIFY_SHOP_DOMAIN`, with the public `SHOPIFY_STOREFRONT_TOKEN` if set, else tokenless, so it lists exactly what the app can show), `POST /api/mobile-app/banners`, `PATCH|DELETE /api/mobile-app/banners/:id`, `PUT /api/mobile-app/banners/order` (`{ ids }`), `PUT /api/mobile-app/config` (`{ shopCollections?, homeCollections? }`).
 
-Tests: `test/mobileApp.test.js`.
+Tests: `test/mobileApp.test.js`, `test/uploads.test.js`.
 
 ### File uploads
 
-Two Multer instances (`upload` for ID photos, `returnsUpload` for return attachments), both writing to `./uploads/` with a 5MB image-only filter. Files are served read-only at `/view-uploads/*`. The `uploads/` directory is preserved across deploys (excluded from rsync) — never `rm -rf` it.
+Two Multer instances (`upload` for ID photos, `returnsUpload` for return attachments) with a 5MB image-only filter. New files go to `uploads/ids/` (`ID-<ms>-<hex>`) and `uploads/returns/` (`RET-<ms>-<hex>`); the extension comes from the image type (`safeExt`), never the customer's file name. Files saved before that sit in `uploads/` itself and keep working. **Customer uploads are private:** there is no static mount; admins read them through `GET /api/uploads/:name` (`requireAdmin`, `serveUpload`), which only accepts `ID-`/`RET-` names, looks in the sorted folder then `uploads/` (`findUpload`), and answers with `no-store`, `nosniff`, a sandbox CSP, and `inline` only for jpg/png/webp/gif (anything else downloads). The portal can't put that URL in an `<img>` (no session token), so `photoGrid` / `wirePhotos` fetch each photo and show a blob URL. Banner images for the mobile app are the exception: public at `/app-media` (see **Mobile app content**). The `uploads/` directory is preserved across deploys (excluded from rsync) — never `rm -rf` it.
 
 ### Settings vs secrets
 
