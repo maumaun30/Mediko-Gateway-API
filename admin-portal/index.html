@@ -185,7 +185,53 @@
     return s ? `${path}?${s}` : path;
   }
   const photoUrls = (csv) => String(csv || '').split(',').map((p) => p.trim()).filter(Boolean)
-    .map((p) => `/view-uploads/${encodeURIComponent(p.split(/[\\/]/).pop())}`);
+    .map((p) => `/api/uploads/${encodeURIComponent(p.split(/[\\/]/).pop())}`);
+
+  // Customer photos are private (admin-only route), so an <img src> can't load
+  // them directly: fetch with the session token, then show a local blob URL.
+  const photoBlobs = new Map();
+  async function photoSrc(url) {
+    if (photoBlobs.has(url)) return photoBlobs.get(url);
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`Photo ${res.status}`);
+    const blobUrl = URL.createObjectURL(await res.blob());
+    photoBlobs.set(url, blobUrl);
+    return blobUrl;
+  }
+  function loadPhotos(root = document) {
+    root.querySelectorAll('[data-photo-src]').forEach(async (el) => {
+      try { el.src = await photoSrc(el.dataset.photoSrc); } catch { el.alt = 'Couldn’t load this photo'; }
+    });
+  }
+  // Thumbnail grid + full-size viewer, shared by the application and return pages.
+  function photoGrid(photos, label) {
+    return `<s-grid gap="base" gridTemplateColumns="repeat(auto-fit, minmax(9rem, 1fr))">
+      ${photos.map((u, i) => `<s-clickable data-photo="${i}" accessibilityLabel="Open ${esc(label)} ${i + 1} full size" borderRadius="base">
+        <s-image data-photo-src="${esc(u)}" alt="${esc(label)} ${i + 1}" aspectRatio="4/3" objectFit="cover" borderRadius="base"></s-image></s-clickable>`).join('')}
+    </s-grid>
+    <s-text color="subdued">Click a photo to see it full size.</s-text>`;
+  }
+  function photoModal(label) {
+    return `<s-modal id="photo-modal" heading="${esc(label)}" size="large">
+      <s-image id="photo-full" alt="${esc(label)} full size" objectFit="contain"></s-image>
+      <s-button slot="secondary-actions" id="photo-prev">‹ Previous</s-button>
+      <s-button slot="secondary-actions" id="photo-next">Next ›</s-button>
+    </s-modal>`;
+  }
+  function wirePhotos(photos, label) {
+    loadPhotos();
+    let idx = 0;
+    const show = async (i) => {
+      idx = (i + photos.length) % photos.length;
+      byId('photo-modal').heading = `${label} ${idx + 1} of ${photos.length}`;
+      const full = byId('photo-full');
+      full.src = '';
+      try { full.src = await photoSrc(photos[idx]); } catch (err) { toast(`Couldn’t load photo: ${err.message}`, true); }
+    };
+    onAll('[data-photo]', 'click', (e) => { show(Number(e.currentTarget.dataset.photo)); showModal('photo-modal'); });
+    on('photo-prev', 'click', () => show(idx - 1));
+    on('photo-next', 'click', () => show(idx + 1));
+  }
 
   // Page title shown at the top of every page; `html` must already be escaped.
   const pageTitle = (html, extra = '') => `<div class="page-title"><h1>${html}</h1>${extra}</div>`;
@@ -978,11 +1024,7 @@
       ${pageTitle(esc(a.full_name), badge(status))}
       ${status === 'rejected' && a.rejection_reason ? `<s-banner tone="critical" heading="Rejected">${esc(a.rejection_reason)}</s-banner>` : ''}
       <s-section heading="ID photos">
-        ${photos.length ? `<s-grid gap="base" gridTemplateColumns="repeat(auto-fit, minmax(9rem, 1fr))">
-          ${photos.map((u, i) => `<s-clickable data-photo="${i}" accessibilityLabel="Open ID photo ${i + 1} full size" borderRadius="base">
-            <s-image src="${esc(u)}" alt="ID photo ${i + 1}" aspectRatio="4/3" objectFit="cover" borderRadius="base"></s-image></s-clickable>`).join('')}
-        </s-grid>
-        <s-text color="subdued">Click a photo to see it full size.</s-text>` : '<s-text color="subdued">No photos uploaded.</s-text>'}
+        ${photos.length ? photoGrid(photos, 'ID photo') : '<s-text color="subdued">No photos uploaded.</s-text>'}
       </s-section>
       <s-section heading="Applicant details">
         <s-grid gap="base" gridTemplateColumns="repeat(auto-fit, minmax(12rem, 1fr))">
@@ -1012,11 +1054,7 @@
       <s-button slot="secondary-actions" commandFor="unassign-modal" command="--hide">Cancel</s-button>
     </s-modal>
 
-    <s-modal id="photo-modal" heading="ID photo" size="large">
-      <s-image id="photo-full" src="" alt="ID photo full size" objectFit="contain"></s-image>
-      <s-button slot="secondary-actions" id="photo-prev">‹ Previous</s-button>
-      <s-button slot="secondary-actions" id="photo-next">Next ›</s-button>
-    </s-modal>
+    ${photoModal('ID photo')}
 
     <s-modal id="assign-modal" heading="Assign order" size="large">
       <s-stack gap="base">
@@ -1055,15 +1093,7 @@
     on('undo-refund', 'click', () => act(() => api(`/api/submissions/${id}/refund`, { method: 'DELETE' }), 'Refund mark removed', 'Couldn’t update'));
 
     // Photo lightbox
-    let photoIdx = 0;
-    const showPhoto = (i) => {
-      photoIdx = (i + photos.length) % photos.length;
-      byId('photo-full').src = photos[photoIdx];
-      byId('photo-modal').heading = `ID photo ${photoIdx + 1} of ${photos.length}`;
-    };
-    onAll('[data-photo]', 'click', (e) => { showPhoto(Number(e.currentTarget.dataset.photo)); showModal('photo-modal'); });
-    on('photo-prev', 'click', () => showPhoto(photoIdx - 1));
-    on('photo-next', 'click', () => showPhoto(photoIdx + 1));
+    wirePhotos(photos, 'ID photo');
 
     // Assign order
     let orders = [];
@@ -1147,10 +1177,7 @@
       <s-section heading="Items to return"><s-paragraph><span class="prewrap">${esc(r.items_to_return)}</span></s-paragraph></s-section>
       <s-section heading="Reason"><s-paragraph><span class="prewrap">${esc(r.reason)}</span></s-paragraph></s-section>
       <s-section heading="Photos">
-        ${photos.length ? `<s-grid gap="base" gridTemplateColumns="repeat(auto-fit, minmax(9rem, 1fr))">
-          ${photos.map((u, i) => `<s-clickable href="${esc(u)}" target="_blank" accessibilityLabel="Open photo ${i + 1} full size" borderRadius="base">
-            <s-image src="${esc(u)}" alt="Return photo ${i + 1}" aspectRatio="4/3" objectFit="cover" borderRadius="base"></s-image></s-clickable>`).join('')}
-        </s-grid>` : '<s-text color="subdued">No photos uploaded.</s-text>'}
+        ${photos.length ? photoGrid(photos, 'Return photo') : '<s-text color="subdued">No photos uploaded.</s-text>'}
       </s-section>
       </s-stack>
       <s-section slot="aside" heading="Customer">
@@ -1172,7 +1199,8 @@
       <s-paragraph>It goes back to the pending list so it can be reviewed again.</s-paragraph>
       <s-button slot="primary-action" variant="primary" id="revert-ret-confirm">Revert</s-button>
       <s-button slot="secondary-actions" commandFor="revert-ret-modal" command="--hide">Cancel</s-button>
-    </s-modal>`;
+    </s-modal>
+    ${photoModal('Return photo')}`;
 
     const setStatus = async (next, okMsg) => {
       loading(true);
@@ -1186,6 +1214,7 @@
     on('reject-ret', 'click', () => decide('reject'));
     wireDecision();
     on('revert-ret-confirm', 'click', () => { hideModal('revert-ret-modal'); setStatus('pending', 'Return set back to pending'); });
+    wirePhotos(photos, 'Return photo');
   }
 
   // ── Blasts ─────────────────────────────────────────────────────────────────

@@ -23,6 +23,7 @@ const { TESTING_MODE } = require("./lib/config");
 const { ensureBlastTables } = require("./lib/emailBlasts");
 const { RECORD_TABLES } = require("./lib/inbox");
 const { handleChatEvent, handleOrderStatus } = require("./lib/liveChat");
+const { serveUpload } = require("./lib/uploads");
 const { ensureMobileAppTables, MEDIA_DIR: APP_MEDIA_DIR, MEDIA_ROUTE: APP_MEDIA_ROUTE } = require("./lib/mobileApp");
 const { ensureSmsBlastTables, ensureSmsTable, handleFulfillmentCreateWebhook } = require("./lib/sms");
 const { ensureTemplatesTable } = require("./lib/templates");
@@ -189,7 +190,9 @@ require("./routes/settings")(app);
 
 
 
-app.use("/view-uploads", express.static(path.join(__dirname, "uploads")));
+// Customer uploads (ID photos, return photos) are private: admins only, read
+// through the portal. There is no public /view-uploads any more.
+app.get("/api/uploads/:name", requireAdmin, serveUpload);
 
 // Mobile app banner images (public; names are random and never reused, so they
 // can be cached for a long time).
