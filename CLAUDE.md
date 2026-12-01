@@ -124,7 +124,9 @@ Staff manage what the Mediko mobile app (repo `mediko-app`) shows on the portal'
 - **Links** are checked by `validateBannerFields`: collection/product handles must match `^[a-z0-9][a-z0-9-]*$`, web links must be `https://`.
 - **Admin routes** (`requireAdmin`): `GET /api/mobile-app` (all banners with `state`: live / scheduled / ended / hidden, plus config), `GET /api/mobile-app/collections` (picker list via the **Storefront** API on `SHOPIFY_SHOP_DOMAIN`, with the public `SHOPIFY_STOREFRONT_TOKEN` if set, else tokenless, so it lists exactly what the app can show), `POST /api/mobile-app/banners`, `PATCH|DELETE /api/mobile-app/banners/:id`, `PUT /api/mobile-app/banners/order` (`{ ids }`), `PUT /api/mobile-app/config` (`{ shopCollections?, homeCollections? }`).
 
-Tests: `test/mobileApp.test.js`, `test/uploads.test.js`.
+- **YouTube videos:** `GET /api/app/videos` (public, `Cache-Control: public, max-age=600`) returns `{ channelUrl, videos, shorts }`, each item `{ id, title, published, views, url, thumb, thumbLarge }`, the latest 15 of each. `lib/youtube.js` reads YouTube's public RSS feeds for the channel's `UULF…` (long videos) and `UUSH…` (Shorts) playlists, so there is no API key or quota; the feed has no durations. Channel: `YOUTUBE_CHANNEL_ID` in `.env`, default `UCOYQ2r6N_IhttrtgbFb1mtw` (@medikoph). Kept in memory for 30 minutes (parallel requests share one fetch); if YouTube fails, the last good copy is served and `youtube_feed_failed` is logged.
+
+Tests: `test/mobileApp.test.js`, `test/uploads.test.js`, `test/youtube.test.js`.
 
 ### File uploads
 
