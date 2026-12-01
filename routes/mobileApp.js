@@ -8,6 +8,8 @@ const { adminName } = require("../lib/settings");
 const m = require("../lib/mobileApp");
 const { getChannelVideos } = require("../lib/youtube");
 const judgeme = require("../lib/judgeme");
+const { tokenFrom, customerFromToken } = require("../lib/customerAccount");
+const { reviewLimiter } = require("../lib/limits");
 
 const STOREFRONT_API_VERSION = "2026-01";
 
@@ -76,6 +78,48 @@ module.exports = function register(app) {
       if (err.status === 400) return res.status(400).json({ error: "Unknown product." });
       log("error", "app_reviews_failed", { handle: req.params.handle, message: err.message });
       res.status(500).json({ error: "Couldn't load reviews." });
+    }
+  });
+
+  // A signed-in app customer reviews a product. Authorization carries their
+  // Customer Account API access token; the review goes to Judge.me (and its
+  // moderation) under their account name and email. One review per customer
+  // per product. 401 = sign in again, 409 = already reviewed.
+  app.post("/api/app/reviews/:handle", reviewLimiter, async (req, res) => {
+    if (!judgeme.configured()) return res.status(503).json({ error: "Reviews are not available right now." });
+    const handle = String(req.params.handle).toLowerCase();
+    if (!judgeme.validHandle(handle)) return res.status(400).json({ error: "Unknown product." });
+    const review = judgeme.validateReview(req.body);
+    if (review.error) return res.status(400).json({ error: review.error });
+
+    let customer;
+    try {
+      customer = await customerFromToken(tokenFrom(req.get("authorization")));
+    } catch (err) {
+      log("error", "app_review_customer_failed", { message: err.message });
+      return res.status(500).json({ error: "Couldn't check your sign-in. Please try again." });
+    }
+    if (!customer) return res.status(401).json({ error: "Please sign in again to write a review." });
+    if (!customer.email) return res.status(400).json({ error: "Your account needs an email address to write a review." });
+
+    try {
+      await queryAsync("INSERT INTO app_review_submissions (customer_id, product_handle) VALUES (?, ?)", [customer.id, handle]);
+    } catch (err) {
+      if (err.code === "ER_DUP_ENTRY") return res.status(409).json({ error: "You’ve already reviewed this product." });
+      log("error", "app_review_record_failed", { message: err.message });
+      return res.status(500).json({ error: "Couldn't send your review. Please try again." });
+    }
+
+    try {
+      await judgeme.createReview(handle, customer, review);
+      log("info", "app_review_submitted", { handle, rating: review.rating });
+      res.status(201).json({ ok: true });
+    } catch (err) {
+      // Let them try again: the review never reached Judge.me.
+      await queryAsync("DELETE FROM app_review_submissions WHERE customer_id = ? AND product_handle = ?", [customer.id, handle]).catch(() => {});
+      if (err.status === 404) return res.status(404).json({ error: "This product can’t be reviewed yet." });
+      log("error", "app_review_submit_failed", { handle, message: err.message });
+      res.status(500).json({ error: "Couldn't send your review. Please try again." });
     }
   });
 
