@@ -126,7 +126,9 @@ Staff manage what the Mediko mobile app (repo `mediko-app`) shows on the portal'
 
 - **YouTube videos:** `GET /api/app/videos` (public, `Cache-Control: public, max-age=600`) returns `{ channelUrl, videos, shorts }`, each item `{ id, title, published, views, url, thumb, thumbLarge }`, the latest 15 of each. `lib/youtube.js` reads YouTube's public RSS feeds for the channel's `UULF…` (long videos) and `UUSH…` (Shorts) playlists, so there is no API key or quota; the feed has no durations. Channel: `YOUTUBE_CHANNEL_ID` in `.env`, default `UCOYQ2r6N_IhttrtgbFb1mtw` (@medikoph). Kept in memory for 30 minutes (parallel requests share one fetch); if YouTube fails, the last good copy is served and `youtube_feed_failed` is logged.
 
-Tests: `test/mobileApp.test.js`, `test/uploads.test.js`, `test/youtube.test.js`.
+- **Product reviews:** `GET /api/app/reviews/:handle?page=1&limit=10` (public, `Cache-Control: public, max-age=300`) returns `{ enabled, summary: { average, count, counts: {5..1} }, reviews, page, hasMore }`, each review `{ id, rating, title, body, author, verified, createdAt, pinned, pictures: [{ thumb, full }] }`. `lib/judgeme.js` looks up Judge.me's product id by handle, reads up to 500 reviews with the **private** `JUDGEME_API_TOKEN` (`.env` only; it can edit reviews, so it never goes to the app), keeps only `published`, not `hidden`, not `curated: spam` ones, and passes on only those fields: the API also returns reviewer emails, phones and IPs, which must never leave the gateway. Author names are shortened ("Ma. Lorna B."). Pinned first, then newest. Kept 15 minutes per product (at most 500 products); stale copy on failure (`judgeme_reviews_failed`). Without the token the route answers `{ enabled: false }` and the app hides reviews. `JUDGEME_SHOP_DOMAIN` overrides the shop domain (default `SHOPIFY_SHOP_DOMAIN`).
+
+Tests: `test/mobileApp.test.js`, `test/uploads.test.js`, `test/youtube.test.js`, `test/judgeme.test.js`.
 
 ### File uploads
 

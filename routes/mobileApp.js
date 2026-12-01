@@ -7,6 +7,7 @@ const { log } = require("../lib/log");
 const { adminName } = require("../lib/settings");
 const m = require("../lib/mobileApp");
 const { getChannelVideos } = require("../lib/youtube");
+const judgeme = require("../lib/judgeme");
 
 const STOREFRONT_API_VERSION = "2026-01";
 
@@ -56,6 +57,25 @@ module.exports = function register(app) {
     } catch (err) {
       log("error", "app_videos_failed", { message: err.message });
       res.status(500).json({ error: "Couldn't load videos." });
+    }
+  });
+
+  // A product's published reviews from Judge.me (public; see lib/judgeme.js).
+  // ?page=1&limit=10 pages through them; the summary covers all of them.
+  // { enabled: false } until JUDGEME_API_TOKEN is set, so the app hides reviews.
+  app.get("/api/app/reviews/:handle", async (req, res) => {
+    if (!judgeme.configured()) return res.json({ enabled: false });
+    const page = Math.max(1, Math.min(100, parseInt(req.query.page, 10) || 1));
+    const limit = Math.max(1, Math.min(50, parseInt(req.query.limit, 10) || 10));
+    try {
+      const { summary, reviews } = await judgeme.getProductReviews(String(req.params.handle).toLowerCase());
+      const start = (page - 1) * limit;
+      res.set("Cache-Control", "public, max-age=300");
+      res.json({ enabled: true, summary, reviews: reviews.slice(start, start + limit), page, hasMore: start + limit < reviews.length });
+    } catch (err) {
+      if (err.status === 400) return res.status(400).json({ error: "Unknown product." });
+      log("error", "app_reviews_failed", { handle: req.params.handle, message: err.message });
+      res.status(500).json({ error: "Couldn't load reviews." });
     }
   });
 
