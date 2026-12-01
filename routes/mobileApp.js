@@ -6,6 +6,7 @@ const { queryAsync } = require("../lib/db");
 const { log } = require("../lib/log");
 const { adminName } = require("../lib/settings");
 const m = require("../lib/mobileApp");
+const { getChannelVideos } = require("../lib/youtube");
 
 const STOREFRONT_API_VERSION = "2026-01";
 
@@ -43,6 +44,18 @@ module.exports = function register(app) {
     } catch (err) {
       log("error", "app_config_failed", { message: err.message });
       res.status(500).json({ error: "Couldn't load app settings." });
+    }
+  });
+
+  // Latest YouTube videos and Shorts (public; see lib/youtube.js).
+  app.get("/api/app/videos", async (_req, res) => {
+    try {
+      const data = await getChannelVideos();
+      res.set("Cache-Control", "public, max-age=600");
+      res.json(data);
+    } catch (err) {
+      log("error", "app_videos_failed", { message: err.message });
+      res.status(500).json({ error: "Couldn't load videos." });
     }
   });
 
