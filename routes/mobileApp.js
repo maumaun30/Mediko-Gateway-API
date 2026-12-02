@@ -207,6 +207,28 @@ module.exports = function register(app) {
     }
   });
 
+  // The app's notification inbox. Signed in (Customer Account access token):
+  // the customer's notifications plus promotions; signed out: promotions only.
+  app.get("/api/app/notifications", cartSyncLimiter, async (req, res) => {
+    let customerId = null;
+    const access = tokenFrom(req.get("authorization"));
+    if (access) {
+      try {
+        const customer = await customerFromToken(access);
+        customerId = customer ? numericCustomerId(customer.id) : null;
+      } catch (err) {
+        log("warn", "app_inbox_customer_failed", { message: err.message });
+      }
+    }
+    try {
+      res.set("Cache-Control", "no-store");
+      res.json({ signedIn: Boolean(customerId), notifications: await push.inboxFor(customerId) });
+    } catch (err) {
+      log("error", "app_inbox_failed", { message: err.message });
+      res.status(500).json({ error: "Couldn't load notifications." });
+    }
+  });
+
   // Portal › Marketing › Push notifications: installs and recent notifications.
   app.get("/api/push", requireAdmin, async (_req, res) => {
     try {
