@@ -22,3 +22,16 @@ test("shippedMessage names the order, courier and tracking, and links to the ord
   assert.equal(shippedMessage({ orderName: "#9" }).body, "Your order has shipped. Tap to track it.");
   assert.equal(shippedMessage({ orderName: "X" }).path, "/orders");
 });
+
+const { validatePromo } = require("../lib/push");
+
+test("validatePromo trims text, checks lengths and opens app screens only", () => {
+  assert.deepEqual(validatePromo({ title: "  Sale  ", body: "20% off  collagen", link: { type: "collection", value: "Genacol" } }), { title: "Sale", body: "20% off collagen", path: "/collection/genacol" });
+  assert.equal(validatePromo({ title: "A", body: "B" }).path, "/");
+  assert.equal(validatePromo({ title: "A", body: "B", link: { type: "health" } }).path, "/health");
+  assert.ok(validatePromo({ title: "", body: "B" }).error);
+  assert.ok(validatePromo({ title: "A".repeat(66), body: "B" }).error);
+  assert.ok(validatePromo({ title: "A", body: "B".repeat(179) }).error);
+  assert.ok(validatePromo({ title: "A", body: "B", link: { type: "product", value: "../x" } }).error);
+  assert.ok(validatePromo({ title: "A", body: "B", link: { type: "url", value: "https://evil.example" } }).error);
+});

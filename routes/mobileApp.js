@@ -217,6 +217,20 @@ module.exports = function register(app) {
     }
   });
 
+  // Portal: a promotion to every install with Promotions on.
+  app.post("/api/push/promo", requireAdmin, async (req, res) => {
+    const promo = push.validatePromo(req.body);
+    if (promo.error) return res.status(400).json({ error: promo.error });
+    try {
+      const r = await push.sendPromo(promo, adminName(req));
+      if (!r.devices) return res.status(400).json({ error: "No phones have Promotions turned on yet." });
+      res.json(r);
+    } catch (err) {
+      log("error", "push_promo_failed", { message: err.message });
+      res.status(500).json({ error: err.message });
+    }
+  });
+
   // Portal: test notification to one customer's app (by their store email).
   app.post("/api/push/test", requireAdmin, async (req, res) => {
     const email = String(req.body?.email || "").trim().toLowerCase();

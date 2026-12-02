@@ -27,3 +27,7 @@ api_version = "2026-04"
 [[webhooks.subscriptions]]
 topics = [ "fulfillments/create" ]
 uri = "https://mediko-gateway.quailshack.com/webhooks/shopify/fulfillments-create"
+
+[[webhooks.subscriptions]]
+topics = [ "fulfillment_events/create" ]
+uri = "https://mediko-gateway.quailshack.com/webhooks/shopify/fulfillment-events"
