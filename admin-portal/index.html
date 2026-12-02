@@ -1577,14 +1577,15 @@
     const cell = (label, inner) => `<s-stack gap="small-200"><s-text color="subdued">${esc(label)}</s-text>${inner}</s-stack>`;
 
     const rows = log.data.map((n) => `<s-table-row>
-      <s-table-cell><s-stack gap="none"><s-text type="strong">${esc(n.order_name || '—')}</s-text>
-        <s-text color="subdued">${esc([n.tracking_company, n.tracking_number].filter(Boolean).join(' · '))}</s-text></s-stack></s-table-cell>
+      <s-table-cell><s-stack gap="none">
+        <s-stack direction="inline" gap="small-200" alignItems="center"><s-text type="strong">${esc(n.order_name || '—')}</s-text>${n.is_test ? '<s-badge>Test</s-badge>' : ''}</s-stack>
+        <s-text color="subdued">${esc(n.is_test ? [n.sent_by ? `Sent by ${n.sent_by}` : 'Test text', n.tracking_number].filter(Boolean).join(' · ') : [n.tracking_company, n.tracking_number].filter(Boolean).join(' · '))}</s-text></s-stack></s-table-cell>
       <s-table-cell>${phoneCell(n.phone)}</s-table-cell>
       <s-table-cell>${badge(n.status)}</s-table-cell>
       <s-table-cell><span class="cell-text">${esc(n.status === 'sent' ? n.message : n.status === 'queued' ? 'Waiting to send' : (n.error || ''))}</span></s-table-cell>
       <s-table-cell>${num(n.attempts)}</s-table-cell>
       <s-table-cell>${dateCell(n.sent_at || n.created_at)}</s-table-cell>
-      <s-table-cell>${n.status === 'failed' || n.status === 'skipped' ? `
+      <s-table-cell>${!n.is_test && (n.status === 'failed' || n.status === 'skipped') ? `
         <s-button icon="menu-horizontal" variant="tertiary" commandFor="sms-menu-${n.id}" accessibilityLabel="Actions for ${esc(n.order_name)}"></s-button>
         <s-menu id="sms-menu-${n.id}" accessibilityLabel="Actions for ${esc(n.order_name)}">
           ${n.status === 'failed' ? `<s-button data-retry="${n.id}">Retry</s-button>` : ''}

@@ -41,10 +41,10 @@ module.exports = function register(app) {
       const counts = await inboxCounts();
       const [sms7] = await queryAsync(
         `SELECT SUM(status = 'sent') AS sent, SUM(status = 'failed') AS failed
-         FROM sms_notifications WHERE created_at >= NOW() - INTERVAL 7 DAY`,
+         FROM sms_notifications WHERE created_at >= NOW() - INTERVAL 7 DAY AND is_test = 0`,
       );
       const [smsToday] = await queryAsync(
-        "SELECT COUNT(*) AS failed FROM sms_notifications WHERE status = 'failed' AND created_at >= CURDATE()",
+        "SELECT COUNT(*) AS failed FROM sms_notifications WHERE status = 'failed' AND created_at >= CURDATE() AND is_test = 0",
       );
       const interrupted = [
         ...(await queryAsync(
