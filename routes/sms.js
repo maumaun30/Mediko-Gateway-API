@@ -54,7 +54,7 @@ module.exports = function register(app) {
       const [{ total }] = await queryAsync(`SELECT COUNT(*) AS total FROM sms_notifications ${whereSql}`, params);
       const data = await queryAsync(
         `SELECT id, fulfillment_id, order_id, order_name, tracking_company, tracking_number, phone, message,
-                status, error, attempts, created_at, sent_at
+                status, error, attempts, created_at, sent_at, is_test, sent_by
          FROM sms_notifications ${whereSql} ORDER BY created_at DESC LIMIT ? OFFSET ?`,
         [...params, limit, offset],
       );
@@ -78,10 +78,11 @@ module.exports = function register(app) {
       if (!phoneOverride) return res.status(400).json({ error: "Enter a valid PH mobile number." });
     }
     try {
-      const rows = await queryAsync("SELECT fulfillment_id, status FROM sms_notifications WHERE id = ?", [
+      const rows = await queryAsync("SELECT fulfillment_id, status, is_test FROM sms_notifications WHERE id = ?", [
         req.params.id,
       ]);
       if (!rows.length) return res.status(404).json({ error: "Not found." });
+      if (rows[0].is_test) return res.status(409).json({ error: "This was a test text. Send a new test instead." });
       if (rows[0].status === "sent" || rows[0].status === "queued") {
         return res.status(409).json({ error: `This message is already ${rows[0].status}.` });
       }
@@ -133,11 +134,31 @@ module.exports = function register(app) {
     }
   });
 
+  // Test texts appear in the Shipping SMS log (is_test = 1). Logging never fails the send.
+  async function logTestSms({ vars, number, message, status, messageId = null, error = null, by }) {
+    try {
+      await queryAsync(
+        `INSERT INTO sms_notifications
+           (fulfillment_id, order_name, tracking_company, tracking_number, tracking_url, phone, message,
+            status, provider_message_id, error, attempts, sent_at, is_test, sent_by)
+         VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, 1, ?)`,
+        [
+          vars.orderName || "#TEST", vars.company || null, vars.trackingNumber || null, vars.trackingUrl || null,
+          number, message, status, messageId ? String(messageId) : null, error ? String(error).slice(0, 1000) : null,
+          status === "sent" ? new Date() : null, by || null,
+        ],
+      );
+    } catch (err) {
+      log("error", "sms_test_log_failed", { message: err.message });
+    }
+  }
+
   app.post("/api/sms/test", requireAdmin, async (req, res) => {
     if (!getSmsConfig().apiKey) return res.status(503).json({ error: "No Semaphore API key set." });
     const number = normalizePhMobile(req.body && req.body.number);
     if (!number) return res.status(400).json({ error: "Enter a valid PH mobile number." });
     let vars = { orderName: "#TEST", company: "J&T Express", trackingNumber: "000000000" };
+    let message = null;
     const orderRaw = req.body && typeof req.body.order === "string" ? req.body.order.trim() : "";
     try {
       if (orderRaw) {
@@ -145,14 +166,17 @@ module.exports = function register(app) {
         if (r.error) return res.status(r.status).json({ error: r.error, field: "order" });
         vars = r.order;
       }
-      const sent = await sendSemaphoreSms(number, buildShippingSms(vars));
+      message = buildShippingSms(vars);
+      const sent = await sendSemaphoreSms(number, message);
       log("info", "sms_test_sent", {
         messageId: sent.message_id, order: orderRaw ? vars.orderName : null, by: adminName(req), ip: req.ip,
       });
+      await logTestSms({ vars, number, message, status: "sent", messageId: sent.message_id, by: adminName(req) });
       setSetupFlag("setup_test_sms_sent", true, adminName(req)).catch(() => {});
       res.json({ success: true, messageId: sent.message_id, status: sent.status, sender: sent.sender_name });
     } catch (err) {
       log("error", "sms_test_failed", { message: err.message });
+      if (message) await logTestSms({ vars, number, message, status: "failed", error: err.message, by: adminName(req) });
       res.status(500).json({ error: err.message });
     }
   });
