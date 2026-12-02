@@ -1,0 +1,46 @@
+{%- comment -%}
+  Mediko cart sync (app embed). For logged-in customers only: on each page load
+  it tells the gateway (app proxy /apps/mediko/cart-sync → /proxy/cart-sync)
+  which cart this browser has. The gateway keeps one cart per customer, shared
+  with the Mediko app: if the customer's cart is a different one, this
+  browser's items are merged into it and the browser switches to it (the
+  Shopify cart cookie), then the page reloads once so the cart count is right.
+{%- endcomment -%}
+
+{%- if customer -%}
+<script>
+  (function () {
+    var KEY = 'mediko-cart-sync';
+    function cookieCart() {
+      var m = document.cookie.match(/(?:^|;\s*)cart=([^;]+)/);
+      if (!m) return null;
+      try { return decodeURIComponent(m[1]); } catch (e) { return m[1]; }
+    }
+    var local = cookieCart();
+    fetch('/apps/mediko/cart-sync', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ cart: local })
+    })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (!d || !d.cart || d.cart === local) return;
+        if (!/^[A-Za-z0-9_-]{10,80}\?key=[a-f0-9]{16,64}$/.test(d.cart)) return;
+        // Switch only once per page session, so a failed switch can't loop.
+        try { if (sessionStorage.getItem(KEY) === d.cart) return; sessionStorage.setItem(KEY, d.cart); } catch (e) {}
+        document.cookie = 'cart=' + encodeURIComponent(d.cart) + '; path=/; max-age=1209600; samesite=lax; secure';
+        if (cookieCart() === d.cart) location.reload();
+      })
+      .catch(function () {});
+  })();
+</script>
+{%- endif -%}
+
+{% schema %}
+{
+  "name": "Cart sync (app and website)",
+  "target": "body",
+  "settings": []
+}
+{% endschema %}

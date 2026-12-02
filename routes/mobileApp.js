@@ -9,7 +9,9 @@ const m = require("../lib/mobileApp");
 const { getChannelVideos } = require("../lib/youtube");
 const judgeme = require("../lib/judgeme");
 const { tokenFrom, customerFromToken } = require("../lib/customerAccount");
-const { reviewLimiter } = require("../lib/limits");
+const { cartSyncLimiter, reviewLimiter } = require("../lib/limits");
+const { syncCustomerCart } = require("../lib/cartSync");
+const { numericCustomerId } = require("../lib/chatTicket");
 const { signCustomerTicket } = require("../lib/chatTicket");
 const { getFaq } = require("../lib/faq");
 
@@ -153,6 +155,28 @@ module.exports = function register(app) {
     if (!ticket) return res.status(503).json({ error: "Chat isn't available right now." });
     res.set("Cache-Control", "no-store");
     res.json({ ticket, apiUrl: process.env.CHAT_API_URL || null });
+  });
+
+  // The signed-in app customer's cart, shared with the website (lib/cartSync.js).
+  // Body { cartId } = the app's current cart (or null); answers { cartId } to use.
+  app.post("/api/app/cart/sync", cartSyncLimiter, async (req, res) => {
+    let customer;
+    try {
+      customer = await customerFromToken(tokenFrom(req.get("authorization")));
+    } catch (err) {
+      log("error", "app_cart_sync_customer_failed", { message: err.message });
+      return res.status(500).json({ error: "Couldn't check your sign-in." });
+    }
+    const id = customer && numericCustomerId(customer.id);
+    if (!id) return res.status(401).json({ error: "Please sign in again." });
+    try {
+      const cartId = await syncCustomerCart(id, req.body && req.body.cartId, "app");
+      res.set("Cache-Control", "no-store");
+      res.json({ cartId });
+    } catch (err) {
+      log("error", "app_cart_sync_failed", { message: err.message });
+      res.status(500).json({ error: "Couldn't sync your cart." });
+    }
   });
 
   // ── Portal ──────────────────────────────────────────────────────────────────
