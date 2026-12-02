@@ -10,6 +10,7 @@ const { getChannelVideos } = require("../lib/youtube");
 const judgeme = require("../lib/judgeme");
 const { tokenFrom, customerFromToken } = require("../lib/customerAccount");
 const { reviewLimiter } = require("../lib/limits");
+const { signCustomerTicket } = require("../lib/chatTicket");
 
 const STOREFRONT_API_VERSION = "2026-01";
 
@@ -121,6 +122,24 @@ module.exports = function register(app) {
       log("error", "app_review_submit_failed", { handle, message: err.message });
       res.status(500).json({ error: "Couldn't send your review. Please try again." });
     }
+  });
+
+  // Chat ticket for a signed-in app customer (Customer Account access token in
+  // Authorization). The app hands it to the chat service's /customer-session
+  // to open the customer's one conversation without the chat form.
+  app.post("/api/app/chat-ticket", reviewLimiter, async (req, res) => {
+    let customer;
+    try {
+      customer = await customerFromToken(tokenFrom(req.get("authorization")));
+    } catch (err) {
+      log("error", "app_chat_ticket_customer_failed", { message: err.message });
+      return res.status(500).json({ error: "Couldn't check your sign-in. Please try again." });
+    }
+    if (!customer) return res.status(401).json({ error: "Please sign in again to chat." });
+    const ticket = signCustomerTicket(customer);
+    if (!ticket) return res.status(503).json({ error: "Chat isn't available right now." });
+    res.set("Cache-Control", "no-store");
+    res.json({ ticket, apiUrl: process.env.CHAT_API_URL || null });
   });
 
   // ── Portal ──────────────────────────────────────────────────────────────────

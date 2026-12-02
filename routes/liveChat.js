@@ -9,6 +9,7 @@ const { normalizeOrderNumber, orderFromNode, orderNameQuery, pickOrder, publicOr
 const { EMAIL_LIST_RE } = require("../lib/settings");
 const { verifyAppProxy } = require("../lib/shopify");
 const { shopifyGraphQL } = require("../lib/shopifyAdmin");
+const { customerById, signCustomerTicket } = require("../lib/chatTicket");
 
 module.exports = function register(app) {
   app.post("/api/chat/agent-token", requireAdmin, (req, res) => {
@@ -139,6 +140,29 @@ module.exports = function register(app) {
   // the widget calls store.mediko.ph/apps/mediko/orders, Shopify adds
   // logged_in_customer_id and signs the query (shopify.app.toml [app_proxy]).
   // Only state/dates/carrier/tracking are returned.
+  // Chat ticket for the logged-in storefront customer (website widget):
+  // /apps/mediko/chat-ticket. Shopify's proxy signature names the customer, so
+  // the widget can open their one conversation without the chat form.
+  app.get("/proxy/chat-ticket", async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    const v = verifyAppProxy(req.query, process.env.SHOPIFY_CLIENT_SECRET);
+    const shopOk = v.ok && v.shop.toLowerCase() === String(process.env.SHOPIFY_SHOP_DOMAIN || "").toLowerCase();
+    if (!shopOk) {
+      log("warn", "app_proxy_rejected", { ip: req.ip, route: "chat_ticket" });
+      return res.status(401).json({ error: "Unauthorized" });
+    }
+    if (!v.customerId) return res.json({ loggedIn: false });
+    try {
+      const customer = await customerById(v.customerId);
+      const ticket = customer && signCustomerTicket(customer);
+      if (!ticket) return res.json({ loggedIn: false });
+      res.json({ loggedIn: true, ticket });
+    } catch (err) {
+      log("error", "app_proxy_chat_ticket_failed", { message: err.message });
+      res.status(500).json({ error: "Chat ticket failed" });
+    }
+  });
+
   app.get("/proxy/orders", async (req, res) => {
     res.set("Cache-Control", "no-store");
     const v = verifyAppProxy(req.query, process.env.SHOPIFY_CLIENT_SECRET);
