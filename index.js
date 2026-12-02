@@ -26,6 +26,7 @@ const { handleChatEvent, handleOrderStatus } = require("./lib/liveChat");
 const { serveUpload } = require("./lib/uploads");
 const { ensureMobileAppTables, MEDIA_DIR: APP_MEDIA_DIR, MEDIA_ROUTE: APP_MEDIA_ROUTE } = require("./lib/mobileApp");
 const { ensureCartSyncTable } = require("./lib/cartSync");
+const { ensurePushTables } = require("./lib/push");
 const { ensureSmsBlastTables, ensureSmsTable, handleFulfillmentCreateWebhook } = require("./lib/sms");
 const { ensureTemplatesTable } = require("./lib/templates");
 
@@ -165,6 +166,7 @@ db.getConnection((err, conn) => {
     ensureSmsBlastTables();
     ensureMobileAppTables();
     ensureCartSyncTable();
+    ensurePushTables();
   }
 });
 

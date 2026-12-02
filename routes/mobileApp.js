@@ -11,6 +11,8 @@ const judgeme = require("../lib/judgeme");
 const { tokenFrom, customerFromToken } = require("../lib/customerAccount");
 const { cartSyncLimiter, reviewLimiter } = require("../lib/limits");
 const { syncCustomerCart } = require("../lib/cartSync");
+const push = require("../lib/push");
+const { shopifyGraphQL } = require("../lib/shopifyAdmin");
 const { numericCustomerId } = require("../lib/chatTicket");
 const { signCustomerTicket } = require("../lib/chatTicket");
 const { getFaq } = require("../lib/faq");
@@ -176,6 +178,70 @@ module.exports = function register(app) {
     } catch (err) {
       log("error", "app_cart_sync_failed", { message: err.message });
       res.status(500).json({ error: "Couldn't sync your cart." });
+    }
+  });
+
+  // An app install's push token and topic choices. Authorization (optional)
+  // carries the signed-in customer's access token: then the install is linked
+  // to them; without it (signed out) the link is removed.
+  app.post("/api/app/push/register", cartSyncLimiter, async (req, res) => {
+    const { token, platform, topics, appVersion } = req.body || {};
+    if (!push.validToken(token)) return res.status(400).json({ error: "Invalid push token." });
+    let customerId = null;
+    const access = tokenFrom(req.get("authorization"));
+    if (access) {
+      try {
+        const customer = await customerFromToken(access);
+        customerId = customer ? numericCustomerId(customer.id) : null;
+      } catch (err) {
+        log("warn", "push_register_customer_failed", { message: err.message });
+        return res.status(500).json({ error: "Couldn't check your sign-in." });
+      }
+    }
+    try {
+      await push.registerDevice({ token, platform, customerId, topics, appVersion });
+      res.json({ ok: true, linked: Boolean(customerId) });
+    } catch (err) {
+      log("error", "push_register_failed", { message: err.message });
+      res.status(500).json({ error: "Couldn't save notification settings." });
+    }
+  });
+
+  // Portal › Marketing › Push notifications: installs and recent notifications.
+  app.get("/api/push", requireAdmin, async (_req, res) => {
+    try {
+      res.json(await push.pushStats());
+    } catch (err) {
+      log("error", "push_stats_failed", { message: err.message });
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // Portal: test notification to one customer's app (by their store email).
+  app.post("/api/push/test", requireAdmin, async (req, res) => {
+    const email = String(req.body?.email || "").trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ error: "Enter the customer's email." });
+    try {
+      const data = await shopifyGraphQL(
+        `query PushTestCustomer($q: String!) { customers(first: 1, query: $q) { nodes { id } } }`,
+        { q: `email:"${email.replace(/["\\]/g, "")}"` },
+      );
+      const id = String(data?.customers?.nodes?.[0]?.id || "").split("/").pop();
+      if (!/^\d+$/.test(id)) return res.status(404).json({ error: "No customer with that email." });
+      const r = await push.notifyCustomer(id, {
+        kind: "test",
+        ref: `${Date.now()}`,
+        topic: "orders",
+        title: "Test from Mediko",
+        body: "Notifications are working. Tap to open your orders.",
+        path: "/orders",
+        sentBy: adminName(req),
+      });
+      if (!r.devices) return res.status(404).json({ error: "That customer has no app with notifications on (or isn't signed in on it)." });
+      res.json(r);
+    } catch (err) {
+      log("error", "push_test_failed", { message: err.message });
+      res.status(500).json({ error: err.message });
     }
   });
 
