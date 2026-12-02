@@ -22,6 +22,24 @@
     .prewrap { white-space: pre-wrap; overflow-wrap: anywhere; }
     /* In-page title (the admin title bar also shows it). */
     .page-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    /* Group tabs under the title (Requests, Marketing, Settings). Scrolls sideways on narrow screens. */
+    .section-tabs { display: flex; gap: 4px; overflow-x: auto; border-bottom: 1px solid #e3e3e3; margin-top: 4px; scrollbar-width: none; }
+    .section-tabs::-webkit-scrollbar { display: none; }
+    .section-tab { padding: 8px 12px; border-bottom: 2px solid transparent; margin-bottom: -1px; color: #616161; text-decoration: none; white-space: nowrap;
+      font: 550 0.875rem/1.25rem -apple-system, BlinkMacSystemFont, "San Francisco", "Segoe UI", Roboto, "Helvetica Neue", sans-serif; }
+    .section-tab:hover { color: #303030; }
+    .section-tab[aria-current="page"] { color: #303030; border-bottom-color: #303030; }
+    .section-count:not(:empty) { display: inline-block; min-width: 18px; padding: 0 6px; margin-left: 4px; border-radius: 9px; background: #e3e3e3; color: #303030; font-size: 0.75rem; text-align: center; }
+    /* Home shortcuts to the sidebar sections (handy when the sidebar is collapsed). */
+    .home-shortcuts { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: 12px; }
+    .home-shortcut { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 12px; background: #fff; text-decoration: none; color: #303030;
+      box-shadow: 0 1px 0 rgba(26,26,26,.07), inset 0 0 0 1px #e3e3e3; }
+    .home-shortcut:hover { background: #f7f7f7; }
+    .shortcut-text { display: flex; flex-direction: column; min-width: 0; }
+    .shortcut-label { font: 650 0.875rem/1.25rem -apple-system, BlinkMacSystemFont, "San Francisco", "Segoe UI", Roboto, "Helvetica Neue", sans-serif; display: flex; align-items: center; gap: 6px; }
+    .shortcut-hint { color: #616161; font-size: 0.75rem; line-height: 1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .shortcut-count:not(:empty) { min-width: 18px; padding: 0 6px; border-radius: 9px; background: #303030; color: #fff; font-size: 0.75rem; font-weight: 600; text-align: center; }
+    .section-soon { margin-left: 4px; padding: 0 6px; border-radius: 9px; background: #f1f1f1; color: #8a8a8a; font-size: 0.75rem; }
     .page-title h1 { margin: 0; font: 650 1.25rem/1.75rem -apple-system, BlinkMacSystemFont, "San Francisco", "Segoe UI", Roboto, "Helvetica Neue", sans-serif; color: #303030; overflow-wrap: anywhere; }
     /* Chats: three panes (list | thread | details); one pane at a time below 768px. */
     .chat-grid { display: grid; grid-template-columns: 32% 1fr 24%; height: 600px; }
@@ -56,13 +74,8 @@
   <s-app-nav>
     <s-link href="/admin-dashboard/" rel="home">Home</s-link>
     <s-link href="/admin-dashboard/chats">Chats</s-link>
-    <s-link href="/admin-dashboard/applications">Senior/PWD</s-link>
-    <s-link href="/admin-dashboard/requests/returns">Returns</s-link>
-    <s-link href="/admin-dashboard/requests/messages">Messages</s-link>
-    <s-link href="/admin-dashboard/blasts">Email/SMS Blasts</s-link>
-    <s-link href="/admin-dashboard/shipping-sms">Shipping SMS</s-link>
-    <s-link href="/admin-dashboard/templates">Templates</s-link>
-    <s-link href="/admin-dashboard/mobile-app">Mobile app</s-link>
+    <s-link href="/admin-dashboard/requests">Requests</s-link>
+    <s-link href="/admin-dashboard/marketing">Marketing</s-link>
     <s-link href="/admin-dashboard/settings">Settings</s-link>
   </s-app-nav>
 
@@ -234,7 +247,8 @@
   }
 
   // Page title shown at the top of every page; `html` must already be escaped.
-  const pageTitle = (html, extra = '') => `<div class="page-title"><h1>${html}</h1>${extra}</div>`;
+  // In-page title plus, on grouped pages, the group's tabs (see SECTIONS).
+  const pageTitle = (html, extra = '') => `<div class="page-title"><h1>${html}</h1>${extra}</div>${sectionTabs()}`;
 
   function errorSection(msg, retryId = 'retry-load') {
     return `<s-section>
@@ -291,26 +305,93 @@
   }
 
   // ── Router ─────────────────────────────────────────────────────────────────
+  // Pages are grouped (Requests, Marketing, Settings); each group shows its
+  // pages as tabs under the page title (sectionTabs), so the sidebar stays short.
   const ROUTES = [
     [/^\/?$/, viewHome],
     [/^\/chats$/, () => viewChats()],
     [/^\/chats\/([0-9a-f-]{36})$/, viewChats],
-    [/^\/applications$/, () => viewInbox('applications')],
-    [/^\/applications\/(\d+)$/, viewApplication],
-    [/^\/requests$/, () => go('/requests/returns')],
+    [/^\/requests$/, () => viewInbox('applications')],
+    [/^\/requests\/senior-pwd$/, () => viewInbox('applications')],
+    [/^\/requests\/senior-pwd\/(\d+)$/, viewApplication],
     [/^\/requests\/messages$/, () => viewInbox('messages')],
     [/^\/requests\/messages\/(\d+)$/, viewMessage],
     [/^\/requests\/returns$/, () => viewInbox('returns')],
     [/^\/requests\/returns\/(\d+)$/, viewReturn],
-    [/^\/blasts$/, () => go('/blasts/email')],
-    [/^\/blasts\/(email|sms)$/, viewBlastList],
-    [/^\/blasts\/(email|sms)\/new$/, viewBlastCreate],
-    [/^\/blasts\/(email|sms)\/(\d+)$/, viewBlastDetail],
-    [/^\/shipping-sms$/, viewShippingSms],
-    [/^\/templates$/, viewTemplates],
-    [/^\/mobile-app$/, viewMobileApp],
+    [/^\/marketing$/, () => viewBlastList('email')],
+    [/^\/marketing\/(email|sms)$/, viewBlastList],
+    [/^\/marketing\/(email|sms)\/new$/, viewBlastCreate],
+    [/^\/marketing\/(email|sms)\/(\d+)$/, viewBlastDetail],
+    [/^\/marketing\/push$/, viewPushSoon],
     [/^\/settings$/, viewSettings],
+    [/^\/settings\/shipping-sms$/, viewShippingSms],
+    [/^\/settings\/templates$/, viewTemplates],
+    [/^\/settings\/mobile-app$/, viewMobileApp],
   ];
+
+  // Old addresses (bookmarks, admin email links) → their new place.
+  const OLD_PATHS = [
+    [/^\/applications(\/\d+)?$/, (m) => `/requests/senior-pwd${m[1] || ''}`],
+    [/^\/blasts(\/.*)?$/, (m) => `/marketing${m[1] || ''}`],
+    [/^\/shipping-sms$/, () => '/settings/shipping-sms'],
+    [/^\/templates$/, () => '/settings/templates'],
+    [/^\/mobile-app$/, () => '/settings/mobile-app'],
+  ];
+
+  // Group pages shown as tabs under the title. `match` says which tab is current.
+  const SECTIONS = {
+    requests: [
+      { label: 'Senior/PWD', path: '/requests/senior-pwd', match: /^\/requests(\/senior-pwd(\/.*)?)?$/, count: 'applications' },
+      { label: 'Returns', path: '/requests/returns', match: /^\/requests\/returns/, count: 'returns' },
+      { label: 'Messages', path: '/requests/messages', match: /^\/requests\/messages/, count: 'contact' },
+    ],
+    marketing: [
+      { label: 'Email blasts', path: '/marketing/email', match: /^\/marketing(\/email(\/.*)?)?$/ },
+      { label: 'SMS blasts', path: '/marketing/sms', match: /^\/marketing\/sms/ },
+      { label: 'Push notifications', path: '/marketing/push', match: /^\/marketing\/push/, soon: true },
+    ],
+    settings: [
+      { label: 'General', path: '/settings', match: /^\/settings$/ },
+      { label: 'Shipping SMS', path: '/settings/shipping-sms', match: /^\/settings\/shipping-sms/ },
+      { label: 'Templates', path: '/settings/templates', match: /^\/settings\/templates/ },
+      { label: 'Mobile app', path: '/settings/mobile-app', match: /^\/settings\/mobile-app/ },
+    ],
+  };
+
+  const currentPath = () => location.pathname.replace(/^\/admin-dashboard/, '').replace(/\/$/, '') || '/';
+
+  /** Tabs for the current page's group ('' outside a group). Request tabs get pending counts. */
+  function sectionTabs() {
+    const path = currentPath();
+    const group = Object.values(SECTIONS).find((tabs) => tabs.some((t) => t.match.test(path)));
+    if (!group) return '';
+    const links = group.map((t) => {
+      const on = t.match.test(path);
+      return `<a class="section-tab" href="${BASE}${t.path}"${on ? ' aria-current="page"' : ''}>${esc(t.label)}${t.soon ? ' <span class="section-soon">Soon</span>' : ''}${t.count ? ` <span class="section-count" data-count="${t.count}"></span>` : ''}</a>`;
+    }).join('');
+    if (group.some((t) => t.count)) fillSectionCounts();
+    return `<nav class="section-tabs" aria-label="Section">${links}</nav>`;
+  }
+
+  // Pending counts on the Requests tabs (filled in once the page is drawn).
+  let sectionCounts = null;
+  function fillSectionCounts() {
+    sectionCounts ??= api('/api/inbox/counts').catch(() => null);
+    sectionCounts.then((c) => {
+      if (!c) return;
+      document.querySelectorAll('.section-count[data-count]').forEach((el) => {
+        const n = Number(c[el.dataset.count]?.pending ?? c[el.dataset.count]?.new ?? 0);
+        el.textContent = n > 0 ? num(n) : '';
+      });
+    });
+  }
+
+  async function viewPushSoon() {
+    $app.innerHTML = `<s-page heading="Push notifications"><s-stack gap="base">
+      ${pageTitle('Push notifications')}
+      ${emptyState('Push notifications are coming', 'Send app notifications about orders, promotions and health tips from here once the Mediko app is in the stores.')}
+    </s-stack></s-page>`;
+  }
 
   async function route() {
     if (!inAdmin) {
@@ -320,7 +401,15 @@
       </s-section></s-page>`;
       return;
     }
-    const path = location.pathname.replace(/^\/admin-dashboard/, '').replace(/\/$/, '') || '/';
+    let path = currentPath();
+    for (const [re, to] of OLD_PATHS) {
+      const m = path.match(re);
+      if (m) {
+        path = to(m);
+        history.replaceState(history.state, '', `${BASE}${path}${location.search}${location.hash}`);
+        break;
+      }
+    }
     for (const [re, view] of ROUTES) {
       const m = path.match(re);
       if (m) {
@@ -345,7 +434,7 @@
     if (d.sms.failedToday > 0) {
       banners.push(`<s-banner tone="critical" heading="${esc(plural(d.sms.failedToday, 'shipping text'))} failed today">
         Customers didn’t get their shipping update.
-        <s-button slot="secondary-actions" href="${BASE}/shipping-sms?status=failed">Review failed texts</s-button></s-banner>`);
+        <s-button slot="secondary-actions" href="${BASE}/settings/shipping-sms?status=failed">Review failed texts</s-button></s-banner>`);
     }
     if (credits != null && Number(credits) < 100) {
       banners.push(`<s-banner tone="warning" heading="Semaphore credits are running low">
@@ -354,7 +443,7 @@
     d.interrupted.forEach((b) => {
       banners.push(`<s-banner tone="info" heading="${b.kind === 'sms' ? 'SMS' : 'Email'} blast “${esc(b.title)}” stopped at ${num(b.done)} of ${num(b.total)}">
         You can pick up where it left off.
-        <s-button slot="secondary-actions" href="${BASE}/blasts/${b.kind}/${b.id}">Resume blast</s-button></s-banner>`);
+        <s-button slot="secondary-actions" href="${BASE}/marketing/${b.kind}/${b.id}">Resume blast</s-button></s-banner>`);
     });
 
     const metric = (label, value, linkLabel, href) => `<s-section>
@@ -402,16 +491,23 @@
             <s-button variant="tertiary" id="dismiss-guide">Dismiss</s-button>
           </s-stack></s-section>`;
 
+    const pendingRequests = Number(c.applications.pending || 0) + Number(c.contact.pending || 0) + Number(c.returns.pending || 0);
     $app.innerHTML = `<s-page heading="Home"><s-stack gap="base">
       ${pageTitle('Home')}
+      <nav class="home-shortcuts" aria-label="Go to">
+        ${shortcut('chat', 'Chats', 'Reply to customers', '/chats', '<span class="shortcut-count" id="home-chat-count"></span>')}
+        ${shortcut('clipboard-checklist', 'Requests', 'Senior/PWD, returns, messages', '/requests', pendingRequests ? `<span class="shortcut-count">${num(pendingRequests)}</span>` : '')}
+        ${shortcut('megaphone', 'Marketing', 'Email and SMS blasts', '/marketing')}
+        ${shortcut('settings', 'Settings', 'Shipping SMS, templates, app', '/settings')}
+      </nav>
       ${banners.join('')}
       <div id="home-chat"></div>
       <s-grid gap="base" gridTemplateColumns="repeat(auto-fit, minmax(14rem, 1fr))">
-        ${metric('Pending Senior/PWD', num(c.applications.pending), 'View pending →', `${BASE}/applications?status=pending`)}
+        ${metric('Pending Senior/PWD', num(c.applications.pending), 'View pending →', `${BASE}/requests/senior-pwd?status=pending`)}
         ${metric('Pending messages', num(c.contact.pending), 'View pending →', `${BASE}/requests/messages?status=pending`)}
         ${metric('Pending returns', num(c.returns.pending), 'View pending →', `${BASE}/requests/returns?status=pending`)}
         ${metric('Shipping texts sent · last 7 days', num(d.sms.sent7d), 'Automatic, on fulfilment')}
-        ${metric('Shipping texts failed · last 7 days', num(d.sms.failed7d), 'View failed →', `${BASE}/shipping-sms?status=failed`)}
+        ${metric('Shipping texts failed · last 7 days', num(d.sms.failed7d), 'View failed →', `${BASE}/settings/shipping-sms?status=failed`)}
         ${metric('Semaphore credits', credits == null ? '—' : num(credits), credits == null ? 'Couldn’t load balance' : 'Current balance')}
       </s-grid>
       ${guide}
@@ -431,6 +527,14 @@
     homeChat(d.chat || {});
   }
 
+  /** A big tap target on Home for one sidebar section; `badge` is optional HTML. */
+  function shortcut(icon, label, hint, path, badge = '') {
+    return `<a class="home-shortcut" href="${BASE}${path}">
+      <s-icon type="${icon}"></s-icon>
+      <span class="shortcut-text"><span class="shortcut-label">${esc(label)}${badge}</span><span class="shortcut-hint">${esc(hint)}</span></span>
+    </a>`;
+  }
+
   // Home › live chat: counts from the chat service plus a setup guide. Loads on
   // its own so a chat-service outage never breaks the rest of Home.
   async function homeChat(cs) {
@@ -439,6 +543,8 @@
     let stats = null, down = false;
     if (cs.configured) {
       try { stats = await chatClient.api('/api/agent/stats'); } catch { down = true; }
+      const badge = byId('home-chat-count');
+      if (badge && stats?.unanswered > 0) badge.textContent = num(stats.unanswered);
     }
     if (!byId('home-chat')) return; // navigated away meanwhile
 
@@ -586,7 +692,7 @@
   // status | ⋯ menu. Rows open the detail page; the menu holds quick actions.
   const INBOX = {
     applications: {
-      title: 'Senior/PWD', path: '/applications', api: '/api/submissions', countKey: 'applications',
+      title: 'Senior/PWD', path: '/requests/senior-pwd', api: '/api/submissions', countKey: 'applications',
       nameHeader: 'Applicant', keyHeader: 'ID number', dateHeader: 'Submitted',
       searchLabel: 'Name, email or ID number',
       keyCell: (r) => `<span class="mono nowrap">${esc(r.id_number)}</span>`,
@@ -1017,7 +1123,7 @@
     const kv = (label, value) => `<s-stack gap="none"><s-text color="subdued">${esc(label)}</s-text>${value}</s-stack>`;
 
     $app.innerHTML = `<s-page heading="${esc(a.full_name)}">
-      <s-link slot="breadcrumb-actions" href="${BASE}/applications">Senior/PWD</s-link>
+      <s-link slot="breadcrumb-actions" href="${BASE}/requests/senior-pwd">Senior/PWD</s-link>
       ${badge(status, 'accessory')}
       ${actions}
       <s-stack gap="base">
@@ -1231,7 +1337,7 @@
     const rows = list.data.map((b) => {
       const sent = Number(b.sent), failed = Number(b.failed), skipped = Number(b.skipped);
       return `<s-table-row clickDelegate="blast-link-${b.id}">
-        <s-table-cell><s-link id="blast-link-${b.id}" href="${BASE}/blasts/${kind}/${b.id}">${esc(isSms ? b.title : b.subject)}</s-link></s-table-cell>
+        <s-table-cell><s-link id="blast-link-${b.id}" href="${BASE}/marketing/${kind}/${b.id}">${esc(isSms ? b.title : b.subject)}</s-link></s-table-cell>
         <s-table-cell>${esc(b.created_by || 'admin')}</s-table-cell>
         <s-table-cell>${dateCell(b.created_at)}</s-table-cell>
         <s-table-cell>${badge(b.status)}</s-table-cell>
@@ -1249,7 +1355,7 @@
           </s-table-header-row><s-table-body>${rows}</s-table-body></s-table></s-section>`
       : emptyState(isSms ? 'No SMS blasts yet' : 'No email blasts yet',
           isSms ? 'Text approved customers about promos and stock.' : 'Send one email to many customers at once.',
-          `<s-button variant="primary" href="${BASE}/blasts/${kind}/new">Create ${isSms ? 'SMS' : 'email'} blast</s-button>`);
+          `<s-button variant="primary" href="${BASE}/marketing/${kind}/new">Create ${isSms ? 'SMS' : 'email'} blast</s-button>`);
 
     const optoutSection = isSms ? `<s-section heading="Opt-out list">
         <s-stack gap="base">
@@ -1265,15 +1371,11 @@
             : '<s-text color="subdued">No opted-out numbers.</s-text>'}
         </s-stack></s-section>` : '';
 
-    $app.innerHTML = `<s-page heading="Email/SMS Blasts">
-      <s-button slot="primary-action" variant="primary" href="${BASE}/blasts/${kind}/new">Create ${isSms ? 'SMS' : 'email'} blast</s-button>
+    $app.innerHTML = `<s-page heading="Marketing">
+      <s-button slot="primary-action" variant="primary" href="${BASE}/marketing/${kind}/new">Create ${isSms ? 'SMS' : 'email'} blast</s-button>
       ${isSms ? '<s-button slot="secondary-actions" commandFor="optout-modal" command="--show">Add opt-outs</s-button>' : ''}
       <s-stack gap="base">
-      ${pageTitle('Email/SMS Blasts')}
-      <s-stack direction="inline" gap="small-200">
-        <s-button href="${BASE}/blasts/email" variant="${isSms ? 'secondary' : 'primary'}">Email</s-button>
-        <s-button href="${BASE}/blasts/sms" variant="${isSms ? 'primary' : 'secondary'}">SMS</s-button>
-      </s-stack>
+      ${pageTitle('Marketing')}
       ${history}
       ${optoutSection}
     </s-stack></s-page>
@@ -1291,8 +1393,8 @@
       <s-button slot="secondary-actions" commandFor="optout-remove-modal" command="--hide">Cancel</s-button>
     </s-modal>` : ''}`;
 
-    wirePaging('blast-table', `/blasts/${kind}`, {}, meta);
-    if (list.data.some((b) => b.status === 'sending')) setTimeout(() => { if (location.pathname.endsWith(`/blasts/${kind}`)) viewBlastList(kind); }, 4000);
+    wirePaging('blast-table', `/marketing/${kind}`, {}, meta);
+    if (list.data.some((b) => b.status === 'sending')) setTimeout(() => { if (location.pathname.endsWith(`/marketing/${kind}`)) viewBlastList(kind); }, 4000);
     if (!isSms) return;
 
     on('optout-phones', 'input', () => {
@@ -1355,7 +1457,7 @@
       : `<s-banner tone="warning" heading="No sender name approved yet">Only text people who agreed to hear from Mediko. Texts will come from Semaphore’s default sender. <s-link href="${BASE}/settings">Add one in Settings</s-link>.</s-banner>`) : '';
 
     $app.innerHTML = `<s-page heading="Create ${isSms ? 'SMS' : 'email'} blast">
-      <s-link slot="breadcrumb-actions" href="${BASE}/blasts/${kind}">Email/SMS Blasts</s-link>
+      <s-link slot="breadcrumb-actions" href="${BASE}/marketing/${kind}">Marketing</s-link>
       <s-button slot="primary-action" variant="primary" id="send-blast">Send blast</s-button>
       <s-stack gap="base">
       ${pageTitle(`Create ${isSms ? 'SMS' : 'email'} blast`)}
@@ -1482,7 +1584,7 @@
         const r = await api(BLAST_API[kind], { method: 'POST', body: { ...content(), audience: audience(), expected_total: confirmedTotal } });
         hideModal('send-modal');
         toast(`Blast started — sending to ${plural(r.total, 'recipient')}`);
-        go(`/blasts/${kind}/${r.id}`);
+        go(`/marketing/${kind}/${r.id}`);
       } catch (err) {
         hideModal('send-modal');
         toast(err.message, true);
@@ -1507,7 +1609,7 @@
     const stat = (label, value) => `<s-stack gap="none"><s-text color="subdued">${esc(label)}</s-text><s-heading>${num(value)}</s-heading></s-stack>`;
 
     $app.innerHTML = `<s-page heading="${esc(title)}">
-      <s-link slot="breadcrumb-actions" href="${BASE}/blasts/${kind}">Email/SMS Blasts</s-link>
+      <s-link slot="breadcrumb-actions" href="${BASE}/marketing/${kind}">Marketing</s-link>
       ${badge(b.status, 'accessory')}
       ${b.status === 'interrupted' ? '<s-button slot="primary-action" variant="primary" id="resume-btn">Resume</s-button>' : ''}
       ${canCancel ? '<s-button slot="secondary-actions" commandFor="cancel-modal" command="--show">Cancel blast</s-button>' : ''}
@@ -1552,7 +1654,7 @@
       try { await api(`${BLAST_API[kind]}/${id}/cancel`, { method: 'POST' }); toast('Blast cancelled'); setTimeout(() => viewBlastDetail(kind, id), 800); }
       catch (err) { toast(`Couldn’t cancel: ${err.message}`, true); }
     });
-    if (b.status === 'sending') setTimeout(() => { if (location.pathname.endsWith(`/blasts/${kind}/${id}`)) viewBlastDetail(kind, id); }, 4000);
+    if (b.status === 'sending') setTimeout(() => { if (location.pathname.endsWith(`/marketing/${kind}/${id}`)) viewBlastDetail(kind, id); }, 4000);
   }
 
   // ── Shipping SMS ───────────────────────────────────────────────────────────
@@ -1612,7 +1714,7 @@
           <s-button id="copy-webhook">Copy</s-button>
         </s-grid>
       </s-section>
-      ${statusTabs('/shipping-sms', state, state.status, [['all', 'All', allCount], ['sent', 'Sent', c.sent || 0], ['failed', 'Failed', c.failed || 0], ['skipped', 'Skipped', c.skipped || 0], ['queued', 'Queued', c.queued || 0]])}
+      ${statusTabs('/settings/shipping-sms', state, state.status, [['all', 'All', allCount], ['sent', 'Sent', c.sent || 0], ['failed', 'Failed', c.failed || 0], ['skipped', 'Skipped', c.skipped || 0], ['queued', 'Queued', c.queued || 0]])}
       ${log.data.length
         ? `<s-section padding="none"><s-table id="sms-table" paginate ${meta.current_page < meta.total_pages ? 'hasNextPage' : ''} ${meta.current_page > 1 ? 'hasPreviousPage' : ''}>
             <s-search-field slot="filters" id="f-search" label="Search" labelAccessibilityVisibility="exclusive" placeholder="Order, phone or tracking number" value="${esc(state.search)}"></s-search-field>
@@ -1624,7 +1726,7 @@
             </s-table-header-row><s-table-body>${rows}</s-table-body></s-table></s-section>`
         : filtered
           ? `<s-section><s-search-field id="f-search" label="Search" labelAccessibilityVisibility="exclusive" placeholder="Order, phone or tracking number" value="${esc(state.search)}"></s-search-field></s-section>
-             ${emptyState('No shipping texts match', 'Try a different status or search.', `<s-button href="${BASE}/shipping-sms">Clear filters</s-button>`)}`
+             ${emptyState('No shipping texts match', 'Try a different status or search.', `<s-button href="${BASE}/settings/shipping-sms">Clear filters</s-button>`)}`
           : emptyState('No shipping texts yet', 'Texts appear here when orders are marked fulfilled.', '<s-button commandFor="test-sms-modal" command="--show">Send test SMS</s-button>')}
     </s-stack></s-page>
     ${testSmsModal()}
@@ -1637,8 +1739,8 @@
       <s-button slot="secondary-actions" commandFor="sendto-modal" command="--hide">Cancel</s-button>
     </s-modal>`;
 
-    on('f-search', 'change', (e) => go(withQuery('/shipping-sms', { ...state, search: e.currentTarget.value.trim() })));
-    wirePaging('sms-table', '/shipping-sms', state, meta);
+    on('f-search', 'change', (e) => go(withQuery('/settings/shipping-sms', { ...state, search: e.currentTarget.value.trim() })));
+    wirePaging('sms-table', '/settings/shipping-sms', state, meta);
     wireTestSms(() => viewShippingSms());
     on('refresh-credits', 'click', () => viewShippingSms());
     on('copy-webhook', 'click', async () => {
