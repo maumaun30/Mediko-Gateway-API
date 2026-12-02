@@ -409,7 +409,10 @@
     const rows = d.recent.map((n) => `<s-table-row>
       <s-table-cell><s-stack gap="none"><s-text type="strong">${esc(n.title)}</s-text><span class="cell-text">${esc(n.body)}</span></s-stack></s-table-cell>
       <s-table-cell>${badge(KIND[n.kind] || n.kind)}</s-table-cell>
-      <s-table-cell>${num(n.sent)} of ${num(n.devices)}${n.failed ? ` · ${num(n.failed)} failed` : ''}</s-table-cell>
+      <s-table-cell><s-stack gap="none">
+        <s-text>${n.delivered == null ? (n.devices ? `${num(n.sent)} of ${num(n.devices)} sent · checking delivery…` : 'No phones') : `${num(n.delivered)} of ${num(n.devices)} delivered`}</s-text>
+        ${n.errors ? `<s-text tone="critical">${esc(n.errors)}</s-text>` : ''}
+      </s-stack></s-table-cell>
       <s-table-cell>${dateCell(n.created_at)}</s-table-cell>
     </s-table-row>`).join('');
     $app.innerHTML = `<s-page heading="Push notifications">
@@ -426,7 +429,7 @@
       ${d.recent.length
         ? `<s-section padding="none"><s-table>
             <s-table-header-row><s-table-header listSlot="primary">Notification</s-table-header><s-table-header listSlot="inline">Type</s-table-header>
-              <s-table-header>Delivered</s-table-header><s-table-header>Date</s-table-header></s-table-header-row>
+              <s-table-header>Delivery</s-table-header><s-table-header>Date</s-table-header></s-table-header-row>
             <s-table-body>${rows}</s-table-body></s-table></s-section>`
         : emptyState('No notifications sent yet', 'Send a test to a customer who has the app, or wait for the next fulfilled order.')}
     </s-stack></s-page>
@@ -475,8 +478,9 @@
       try {
         const r = await api('/api/push/test', { method: 'POST', body: { email: field.value } });
         hideModal('push-test-modal');
-        toast(`Sent to ${plural(r.sent, 'phone')}${r.failed ? ` (${num(r.failed)} failed)` : ''}`);
+        toast(`Sent to ${plural(r.sent, 'phone')}. Delivery is checked in about 15 seconds.`);
         viewPush();
+        setTimeout(() => { if (location.pathname.endsWith('/marketing/push')) viewPush(); }, 18000);
       } catch (err) {
         if (err.status === 400 || err.status === 404) field.error = err.message; else toast(`Couldn’t send: ${err.message}`, true);
       } finally { btn.loading = false; }
