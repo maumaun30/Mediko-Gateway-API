@@ -11,6 +11,7 @@ const judgeme = require("../lib/judgeme");
 const { tokenFrom, customerFromToken } = require("../lib/customerAccount");
 const { reviewLimiter } = require("../lib/limits");
 const { signCustomerTicket } = require("../lib/chatTicket");
+const { getFaq } = require("../lib/faq");
 
 const STOREFRONT_API_VERSION = "2026-01";
 
@@ -60,6 +61,18 @@ module.exports = function register(app) {
     } catch (err) {
       log("error", "app_videos_failed", { message: err.message });
       res.status(500).json({ error: "Couldn't load videos." });
+    }
+  });
+
+  // The store FAQ from the live theme (public; see lib/faq.js).
+  app.get("/api/app/faq", async (_req, res) => {
+    try {
+      const faq = await getFaq();
+      res.set("Cache-Control", "public, max-age=900");
+      res.json(faq);
+    } catch (err) {
+      log("error", "app_faq_failed", { message: err.message });
+      res.status(500).json({ error: "Couldn't load the FAQ.", url: "https://store.mediko.ph/pages/faq" });
     }
   });
 

@@ -1,0 +1,519 @@
+/*
+ * ------------------------------------------------------------
+ * IMPORTANT: The contents of this file are auto-generated.
+ *
+ * This file may be updated by the Shopify admin theme editor
+ * or related systems. Please exercise caution as any changes
+ * made to this file may be overwritten.
+ * ------------------------------------------------------------
+ */
+{
+  "sections": {
+    "main": {
+      "type": "main-page",
+      "disabled": true,
+      "custom_css": [
+        "h1 {margin-bottom: 0; font-size: 40px;}"
+      ],
+      "settings": {
+        "padding_top": 40,
+        "padding_bottom": 0
+      }
+    },
+    "rich_text_jJhVr4": {
+      "type": "rich-text",
+      "blocks": {
+        "heading_fqdjEe": {
+          "type": "heading",
+          "settings": {
+            "heading": "Frequently Asked Questions",
+            "heading_size": "h1"
+          }
+        },
+        "text_z4Qg9c": {
+          "type": "text",
+          "settings": {
+            "text": "<p>Quickly find the answers to your questions and concerns by checking out Mediko.PH’s list of frequently asked questions (FAQs).</p>"
+          }
+        },
+        "text_8tFX7B": {
+          "type": "text",
+          "settings": {
+            "text": "<p><em>Last updated: October 28, 2026</em></p>"
+          }
+        }
+      },
+      "block_order": [
+        "heading_fqdjEe",
+        "text_z4Qg9c",
+        "text_8tFX7B"
+      ],
+      "custom_css": [
+        ".rich-text__blocks {max-width: 100%;}"
+      ],
+      "name": "t:sections.rich-text.presets.name",
+      "settings": {
+        "desktop_content_position": "left",
+        "content_alignment": "left",
+        "color_scheme": "",
+        "full_width": true,
+        "padding_top": 40,
+        "padding_bottom": 0
+      }
+    },
+    "rich_text_qTnTLU": {
+      "type": "rich-text",
+      "blocks": {
+        "heading_AzXMLp": {
+          "type": "heading",
+          "settings": {
+            "heading": "I. Membership and Account",
+            "heading_size": "h2"
+          }
+        }
+      },
+      "block_order": [
+        "heading_AzXMLp"
+      ],
+      "name": "I. Member and Account",
+      "settings": {
+        "desktop_content_position": "left",
+        "content_alignment": "left",
+        "color_scheme": "",
+        "full_width": true,
+        "padding_top": 40,
+        "padding_bottom": 0
+      }
+    },
+    "collapsible_content_bqQkiJ": {
+      "type": "collapsible-content",
+      "blocks": {
+        "collapsible_row_z7CDpn": {
+          "type": "collapsible_row",
+          "settings": {
+            "heading": "How do I become a Mediko member?",
+            "icon": "none",
+            "row_content": "<p>Follow these steps:</p><ol><li>Visit <a href=\"https://store.mediko.ph/\">our store homepage</a>.</li><li>Click the yellow Login/Register button in the upper-right corner of the page.</li><li>Register using your Google account, Facebook account, or email address. </li><li>If you register using your email, a verification code will be sent to you to complete your registration.</li></ol>",
+            "page": ""
+          }
+        },
+        "collapsible_row_nqYtYd": {
+          "type": "collapsible_row",
+          "settings": {
+            "heading": "Do I need an account to place an order?",
+            "icon": "none",
+            "row_content": "<p>No, you don’t need to create an account to order on Mediko. However, creating an account will enable you to manage your information more easily and let you access member-exclusive discounts and promotions. </p>",
+            "page": ""
+          }
+        }
+      },
+      "block_order": [
+        "collapsible_row_z7CDpn",
+        "collapsible_row_nqYtYd"
+      ],
+      "custom_css": [
+        "@media screen and (min-width: 750px) {.collapsible-section-layout {padding-top: 1em; padding-bottom: 1em; }}",
+        ".collapsible-content-wrapper-narrow {max-width: unset;}"
+      ],
+      "name": "t:sections.collapsible_content.presets.name",
+      "settings": {
+        "caption": "",
+        "heading": "",
+        "heading_size": "h2",
+        "heading_alignment": "left",
+        "layout": "section",
+        "container_color_scheme": "",
+        "color_scheme": "",
+        "open_first_collapsible_row": false,
+        "image_ratio": "adapt",
+        "desktop_layout": "image_second",
+        "padding_top": 0,
+        "padding_bottom": 0
+      }
+    },
+    "rich_text_EgmpCX": {
+      "type": "rich-text",
+      "blocks": {
+        "heading_Jt73f8": {
+          "type": "heading",
+          "settings": {
+            "heading": "II. Ordering and Payments",
+            "heading_size": "h2"
+          }
+        }
+      },
+      "block_order": [
+        "heading_Jt73f8"
+      ],
+      "name": "II. Ordering and Payments",
+      "settings": {
+        "desktop_content_position": "left",
+        "content_alignment": "left",
+        "color_scheme": "",
+        "full_width": true,
+        "padding_top": 40,
+        "padding_bottom": 0
+      }
+    },
+    "collapsible_content_aNyi9t": {
+      "type": "collapsible-content",
+      "blocks": {
+        "collapsible_row_MH6F63": {
+          "type": "collapsible_row",
+          "settings": {
+            "heading": "What payment methods do you accept?",
+            "icon": "none",
+            "row_content": "<p>Mediko.PH will no longer accept cash on delivery (COD) payments effective November 15, 2026. You can use the following payment methods to complete your orders:</p><ul><li>Credit and Debit Cards: Visa, Mastercard, and JCB</li><li>E-Wallets: GCash and Maya</li><li>QR Ph: Payments through participating banks and e-wallets</li><li>Digital Wallets: Apple Pay and Google Pay</li><li>Installment Payments: BillEase</li></ul><p>All payments will be securely processed through Maya Checkout, our authorized payment gateway.</p>",
+            "page": ""
+          }
+        },
+        "collapsible_row_mX3nDB": {
+          "type": "collapsible_row",
+          "settings": {
+            "heading": "What happens after I place my order?",
+            "icon": "none",
+            "row_content": "<p>If it's your first time ordering from Mediko, we'll contact you using the details you provided during checkout to confirm your order. Once we receive your confirmation, we'll begin processing it. For returning customers, orders are typically processed automatically after they are placed.</p>",
+            "page": ""
+          }
+        },
+        "collapsible_row_98e6aE": {
+          "type": "collapsible_row",
+          "settings": {
+            "heading": "Can I change or cancel my order after placing it?",
+            "icon": "none",
+            "row_content": "<p>If your order has not yet been packed or shipped, we may still be able to assist you. Please use the <a href=\"https://store.mediko.ph/pages/contact\">contact page</a> to reach our customer support team as soon as possible.</p>",
+            "page": ""
+          }
+        }
+      },
+      "block_order": [
+        "collapsible_row_MH6F63",
+        "collapsible_row_mX3nDB",
+        "collapsible_row_98e6aE"
+      ],
+      "custom_css": [
+        "@media screen and (min-width: 750px) {.collapsible-section-layout {padding-top: 1em; padding-bottom: 1em; }}",
+        ".collapsible-content-wrapper-narrow {max-width: unset;}"
+      ],
+      "name": "t:sections.collapsible_content.presets.name",
+      "settings": {
+        "caption": "",
+        "heading": "",
+        "heading_size": "h2",
+        "heading_alignment": "left",
+        "layout": "section",
+        "container_color_scheme": "",
+        "color_scheme": "",
+        "open_first_collapsible_row": false,
+        "image_ratio": "adapt",
+        "desktop_layout": "image_second",
+        "padding_top": 0,
+        "padding_bottom": 0
+      }
+    },
+    "rich_text_MDXnb7": {
+      "type": "rich-text",
+      "blocks": {
+        "heading_N3mVrc": {
+          "type": "heading",
+          "settings": {
+            "heading": "III. Discounts and Promotions",
+            "heading_size": "h2"
+          }
+        }
+      },
+      "block_order": [
+        "heading_N3mVrc"
+      ],
+      "name": "III. Discounts and Promotions",
+      "settings": {
+        "desktop_content_position": "left",
+        "content_alignment": "left",
+        "color_scheme": "",
+        "full_width": true,
+        "padding_top": 40,
+        "padding_bottom": 0
+      }
+    },
+    "collapsible_content_p6iDkK": {
+      "type": "collapsible-content",
+      "blocks": {
+        "collapsible_row_MFcrgL": {
+          "type": "collapsible_row",
+          "settings": {
+            "heading": "How do I use my Senior Citizen (SC) or PWD discount?",
+            "icon": "none",
+            "row_content": "<p>To use your SC/PWD discount, please do the following:</p><ol><li>Complete and submit the <a href=\"https://store.mediko.ph/pages/senior-pwd-discount\">discount availment form</a>.</li><li>Proceed with your order using the same name indicated on the form.</li><li>Pay for your order in full and wait for it to be delivered.</li><li>Anticipate a verification call or email from a Mediko.PH team member.</li></ol><p>Once your eligibility has been verified, your discount will be refunded via GCash or bank transfer.</p>",
+            "page": ""
+          }
+        },
+        "collapsible_row_jHpKeL": {
+          "type": "collapsible_row",
+          "settings": {
+            "heading": "Can I combine multiple discounts or promotions?",
+            "icon": "none",
+            "row_content": "<p>No. Discounts and promotions cannot be combined. If more than one discount applies to your order, only the highest available discount will be applied.</p>",
+            "page": ""
+          }
+        },
+        "collapsible_row_BcQnXJ": {
+          "type": "collapsible_row",
+          "settings": {
+            "heading": "How long does SC/PWD discount verification take?",
+            "icon": "none",
+            "row_content": "<p>All SC/PWD discount applications are subject to verification. You will receive an update regarding your discount within 3 to 5 business days after your order has been delivered.</p>",
+            "page": ""
+          }
+        },
+        "collapsible_row_z4hTjC": {
+          "type": "collapsible_row",
+          "settings": {
+            "heading": "Do I need to submit an SC/PWD discount application form every time I order?",
+            "icon": "none",
+            "row_content": "<p>No. You only need to complete the SC/PWD discount application process once. There’s no need to submit a new application for each subsequent order from our store.</p>",
+            "page": ""
+          }
+        }
+      },
+      "block_order": [
+        "collapsible_row_MFcrgL",
+        "collapsible_row_jHpKeL",
+        "collapsible_row_BcQnXJ",
+        "collapsible_row_z4hTjC"
+      ],
+      "custom_css": [
+        "@media screen and (min-width: 750px) {.collapsible-section-layout {padding-top: 1em; padding-bottom: 1em; }}",
+        ".collapsible-content-wrapper-narrow {max-width: unset;}"
+      ],
+      "name": "t:sections.collapsible_content.presets.name",
+      "settings": {
+        "caption": "",
+        "heading": "",
+        "heading_size": "h2",
+        "heading_alignment": "left",
+        "layout": "section",
+        "container_color_scheme": "",
+        "color_scheme": "",
+        "open_first_collapsible_row": false,
+        "image_ratio": "adapt",
+        "desktop_layout": "image_second",
+        "padding_top": 0,
+        "padding_bottom": 0
+      }
+    },
+    "rich_text_eePqD7": {
+      "type": "rich-text",
+      "blocks": {
+        "heading_GPjmtA": {
+          "type": "heading",
+          "settings": {
+            "heading": "IV. Delivery and Shipping",
+            "heading_size": "h2"
+          }
+        }
+      },
+      "block_order": [
+        "heading_GPjmtA"
+      ],
+      "name": "IV. Delivery and Shipping",
+      "settings": {
+        "desktop_content_position": "left",
+        "content_alignment": "left",
+        "color_scheme": "",
+        "full_width": true,
+        "padding_top": 40,
+        "padding_bottom": 0
+      }
+    },
+    "collapsible_content_6MFKpz": {
+      "type": "collapsible-content",
+      "blocks": {
+        "collapsible_row_J3Fcqh": {
+          "type": "collapsible_row",
+          "settings": {
+            "heading": "Do you deliver nationwide?",
+            "icon": "none",
+            "row_content": "<p>Yes. We deliver nationwide across the Philippines.</p>",
+            "page": ""
+          }
+        },
+        "collapsible_row_9MJNGB": {
+          "type": "collapsible_row",
+          "settings": {
+            "heading": "How long does delivery take?",
+            "icon": "none",
+            "row_content": "<p>Estimated delivery times are:</p><ul><li>Luzon: 1 to 2 business days</li><li>Visayas: 3 to 5 business days</li><li>Mindanao: 5 to 7 business days</li></ul><p>Delivery times may vary depending on how fast you confirm your order, weather conditions, holidays, courier operations, and your exact location.</p>",
+            "page": ""
+          }
+        },
+        "collapsible_row_QcypTa": {
+          "type": "collapsible_row",
+          "settings": {
+            "heading": "Do you offer international shipping?",
+            "icon": "none",
+            "row_content": "<p>No. We currently offer domestic shipping only within the Philippines. However, if you're based overseas, you can place an order while visiting the Philippines or have your order delivered to a family member or another local recipient. They can then arrange international shipping to you separately.</p>",
+            "page": ""
+          }
+        },
+        "collapsible_row_GRbUMa": {
+          "type": "collapsible_row",
+          "settings": {
+            "heading": "How can I track my order?",
+            "icon": "none",
+            "row_content": "<p>Once your order has been shipped, we'll send your tracking details using the contact information provided during checkout. You can then track your shipment through the <a href=\"https://www.jtexpress.ph/track-and-trace\">J&T Track and Trace platform</a>.</p>",
+            "page": ""
+          }
+        },
+        "collapsible_row_hhJGgC": {
+          "type": "collapsible_row",
+          "settings": {
+            "heading": "What should I do if my order is delayed?",
+            "icon": "none",
+            "row_content": "<p>While most orders arrive within the estimated delivery period, unexpected delays can occur. If your order has exceeded the expected delivery timeframe, please contact our customer support team via our contact page for assistance.</p><h2></h2>",
+            "page": ""
+          }
+        },
+        "collapsible_row_xiwjYU": {
+          "type": "collapsible_row",
+          "settings": {
+            "heading": "What should I do if I receive a damaged or incorrect item?",
+            "icon": "none",
+            "row_content": "<p>Please contact our customer support team as soon as possible and provide photos of the item, packaging, and order details so we can investigate and assist you. For more information, please check our <a href=\"https://store.mediko.ph/policies/refund-policy\">refund policy</a> page. </p><h2></h2>",
+            "page": ""
+          }
+        }
+      },
+      "block_order": [
+        "collapsible_row_J3Fcqh",
+        "collapsible_row_9MJNGB",
+        "collapsible_row_QcypTa",
+        "collapsible_row_GRbUMa",
+        "collapsible_row_hhJGgC",
+        "collapsible_row_xiwjYU"
+      ],
+      "custom_css": [
+        "@media screen and (min-width: 750px) {.collapsible-section-layout {padding-top: 1em; padding-bottom: 1em; }}",
+        ".collapsible-content-wrapper-narrow {max-width: unset;}"
+      ],
+      "name": "t:sections.collapsible_content.presets.name",
+      "settings": {
+        "caption": "",
+        "heading": "",
+        "heading_size": "h2",
+        "heading_alignment": "left",
+        "layout": "section",
+        "container_color_scheme": "",
+        "color_scheme": "",
+        "open_first_collapsible_row": false,
+        "image_ratio": "adapt",
+        "desktop_layout": "image_second",
+        "padding_top": 0,
+        "padding_bottom": 0
+      }
+    },
+    "rich_text_BNJyqe": {
+      "type": "rich-text",
+      "blocks": {
+        "heading_cMXNc9": {
+          "type": "heading",
+          "settings": {
+            "heading": "V. Products",
+            "heading_size": "h2"
+          }
+        }
+      },
+      "block_order": [
+        "heading_cMXNc9"
+      ],
+      "name": "V. Products",
+      "settings": {
+        "desktop_content_position": "left",
+        "content_alignment": "left",
+        "color_scheme": "",
+        "full_width": true,
+        "padding_top": 40,
+        "padding_bottom": 0
+      }
+    },
+    "collapsible_content_CiPkNb": {
+      "type": "collapsible-content",
+      "blocks": {
+        "collapsible_row_iwTMcX": {
+          "type": "collapsible_row",
+          "settings": {
+            "heading": "Are your products authentic?",
+            "icon": "none",
+            "row_content": "<p>Yes. Mediko.PH is committed to providing authentic products sourced from trusted suppliers and manufacturers.</p>",
+            "page": ""
+          }
+        },
+        "collapsible_row_EDEz9r": {
+          "type": "collapsible_row",
+          "settings": {
+            "heading": "Are your supplements approved by the FDA?",
+            "icon": "none",
+            "row_content": "<p>Yes. Product regulatory information can be found on the product page or product packaging. If you have questions about a specific product, please contact us before placing your order.</p>",
+            "page": ""
+          }
+        },
+        "collapsible_row_FUmcWW": {
+          "type": "collapsible_row",
+          "settings": {
+            "heading": "Can I take your supplements with my medications?",
+            "icon": "none",
+            "row_content": "<p>Because individual health conditions and medications vary, we recommend consulting your doctor or healthcare professional before starting any supplement.</p>",
+            "page": ""
+          }
+        },
+        "collapsible_row_aBPntK": {
+          "type": "collapsible_row",
+          "settings": {
+            "heading": "Where can I find product usage instructions?",
+            "icon": "none",
+            "row_content": "<p>Recommended usage instructions can be found on the product label and product page. Always follow the directions provided unless advised otherwise by your trusted healthcare professional.</p>",
+            "page": ""
+          }
+        }
+      },
+      "block_order": [
+        "collapsible_row_iwTMcX",
+        "collapsible_row_EDEz9r",
+        "collapsible_row_FUmcWW",
+        "collapsible_row_aBPntK"
+      ],
+      "custom_css": [
+        "@media screen and (min-width: 750px) {.collapsible-section-layout {padding-top: 1em; padding-bottom: 1em; }}",
+        ".collapsible-content-wrapper-narrow {max-width: unset;}"
+      ],
+      "name": "t:sections.collapsible_content.presets.name",
+      "settings": {
+        "caption": "",
+        "heading": "",
+        "heading_size": "h2",
+        "heading_alignment": "left",
+        "layout": "section",
+        "container_color_scheme": "",
+        "color_scheme": "",
+        "open_first_collapsible_row": false,
+        "image_ratio": "adapt",
+        "desktop_layout": "image_second",
+        "padding_top": 0,
+        "padding_bottom": 40
+      }
+    }
+  },
+  "order": [
+    "main",
+    "rich_text_jJhVr4",
+    "rich_text_qTnTLU",
+    "collapsible_content_bqQkiJ",
+    "rich_text_EgmpCX",
+    "collapsible_content_aNyi9t",
+    "rich_text_MDXnb7",
+    "collapsible_content_p6iDkK",
+    "rich_text_eePqD7",
+    "collapsible_content_6MFKpz",
+    "rich_text_BNJyqe",
+    "collapsible_content_CiPkNb"
+  ]
+}
