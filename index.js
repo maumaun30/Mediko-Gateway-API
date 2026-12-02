@@ -28,6 +28,7 @@ const { ensureMobileAppTables, MEDIA_DIR: APP_MEDIA_DIR, MEDIA_ROUTE: APP_MEDIA_
 const { ensureCartSyncTable } = require("./lib/cartSync");
 const { ensurePushTables } = require("./lib/push");
 const { handleFulfillmentEventWebhook } = require("./lib/pushEvents");
+const { ensureTrackingTable, startTrackingPoller } = require("./lib/tracking");
 const { ensureSmsBlastTables, ensureSmsTable, handleFulfillmentCreateWebhook } = require("./lib/sms");
 const { ensureTemplatesTable } = require("./lib/templates");
 
@@ -175,6 +176,7 @@ db.getConnection((err, conn) => {
     ensureMobileAppTables();
     ensureCartSyncTable();
     ensurePushTables();
+    ensureTrackingTable().then(startTrackingPoller);
   }
 });
 
