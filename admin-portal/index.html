@@ -143,7 +143,21 @@
       }
       return json ?? {};
     }
-    return { token, api: chatApi };
+    /** Use a token the gateway already issued (Chats bootstrap). */
+    function seed(r) {
+      const exp = Date.parse(r && r.expiresAt);
+      if (r && r.token && Number.isFinite(exp)) cached = { token: r.token, apiUrl: String(r.apiUrl || '').replace(/\/+$/, ''), exp };
+    }
+    return { token, api: chatApi, seed };
+  })();
+
+  // Chats page: start its one-round-trip bootstrap (token + lists + the linked
+  // chat) as soon as the script runs, while the rest of the page sets up.
+  const chatBoot = (() => {
+    if (!inAdmin) return null;
+    const m = location.pathname.match(/^\/admin-dashboard\/chats(?:\/([0-9a-f-]{36}))?\/?$/);
+    if (!m) return null;
+    return api(`/api/chat/bootstrap${m[1] ? `?selected=${m[1]}` : ''}`).catch(() => null);
   })();
 
   const fmtDate = (ts) => ts
@@ -2405,9 +2419,15 @@
     const listUrl = (status, q = '') => `/api/agent/conversations?status=${status}&limit=200${q ? `&q=${encodeURIComponent(q.slice(0, 100))}` : ''}`;
 
     // First load: open + unanswered, so the counts and the badge are right.
+    // The bootstrap (started at script load) usually has both and the token.
+    const boot = chatBoot ? await chatBoot : null;
+    if (boot) chatClient.seed(boot);
     let open, unans;
     try {
-      [open, unans] = await Promise.all([chatClient.api(listUrl('open')), chatClient.api(listUrl('unanswered'))]);
+      [open, unans] = await Promise.all([
+        boot?.open || chatClient.api(listUrl('open')),
+        boot?.unanswered || chatClient.api(listUrl('unanswered')),
+      ]);
     } catch (err) {
       const msg = err.status === 503
         ? '<s-section><s-banner tone="warning" heading="Chat service not configured">Set CHAT_API_URL and CHAT_AGENT_SECRET in the server .env.</s-banner></s-section>'
@@ -2745,7 +2765,7 @@
     }
 
     // ── Selecting a conversation ──
-    async function select(id, { fromDeepLink = false } = {}) {
+    async function select(id, { fromDeepLink = false, preloaded = null } = {}) {
       if (!CHAT_ID_RE.test(id)) return;
       if (st.selected) st.drafts.set(st.selected, $input.value || '');
       st.selected = id;
@@ -2760,7 +2780,7 @@
       $msgs.innerHTML = '<s-spinner accessibilityLabel="Loading chat"></s-spinner>';
       renderHead(); renderRows(); renderDetails();
       try {
-        const r = await chatClient.api(`/api/agent/conversations/${id}`);
+        const r = preloaded || await chatClient.api(`/api/agent/conversations/${id}`);
         if (seq !== st.loadSeq) return;
         upsert(r.conversation);
         // Live events that arrived during the fetch are kept (appendMessage dedupes by id).
@@ -2953,7 +2973,8 @@
       }
     }
     const conn = window.createChatConnection({
-      getToken: () => chatClient.token(true), // fresh agent JWT for every (re)connect
+      // First connect reuses the bootstrap token (seconds old); every reconnect gets a fresh one.
+      getToken: (() => { let first = true; return () => { const fresh = !first; first = false; return chatClient.token(fresh); }; })(),
       onEvent,
       onStatus: (s) => {
         byId('chat-offline').hidden = s !== 'offline';
@@ -2966,7 +2987,7 @@
     setInterval(renderRows, 60000); // keep relative times fresh
 
     renderRows(); renderHead(); renderDetails();
-    if (initial) select(initial, { fromDeepLink: true });
+    if (initial) select(initial, { fromDeepLink: true, preloaded: boot?.selected?.conversation?.id === initial ? boot.selected : null });
   }
 
   route();

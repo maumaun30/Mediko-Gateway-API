@@ -12,31 +12,72 @@ const { shopifyGraphQL } = require("../lib/shopifyAdmin");
 const { customerById, signCustomerTicket } = require("../lib/chatTicket");
 
 module.exports = function register(app) {
-  app.post("/api/chat/agent-token", requireAdmin, (req, res) => {
+  // 5-minute agent token for the Chats page (staff id from the Shopify session).
+  function agentToken(req) {
+    const token = jwt.sign({}, process.env.CHAT_AGENT_SECRET, {
+      algorithm: "HS256",
+      issuer: "mediko-gateway",
+      audience: "mediko-chat",
+      subject: String(req.admin.sub),
+      expiresIn: 300,
+    });
+    return { token, expiresAt: new Date(Date.now() + 300 * 1000).toISOString(), apiUrl: process.env.CHAT_API_URL };
+  }
+
+  function agentTokenUnavailable(req, res) {
     if (!chatSecretOk() || !process.env.CHAT_API_URL) {
-      return res.status(503).json({ error: "Chat service not configured" });
+      res.status(503).json({ error: "Chat service not configured" });
+      return true;
     }
     if (!req.admin || req.admin.sub == null || req.admin.sub === "") {
       log("error", "chat_agent_token_no_sub");
-      return res.status(500).json({ error: "Your Shopify session has no staff id. Reload the app." });
+      res.status(500).json({ error: "Your Shopify session has no staff id. Reload the app." });
+      return true;
     }
+    return false;
+  }
+
+  app.post("/api/chat/agent-token", requireAdmin, (req, res) => {
+    if (agentTokenUnavailable(req, res)) return;
     try {
-      const token = jwt.sign({}, process.env.CHAT_AGENT_SECRET, {
-        algorithm: "HS256",
-        issuer: "mediko-gateway",
-        audience: "mediko-chat",
-        subject: String(req.admin.sub),
-        expiresIn: 300,
-      });
-      res.json({
-        token,
-        expiresAt: new Date(Date.now() + 300 * 1000).toISOString(),
-        apiUrl: process.env.CHAT_API_URL,
-      });
+      res.json(agentToken(req));
     } catch (err) {
       log("error", "chat_agent_token_failed", { message: err.message });
       res.status(500).json({ error: "Could not issue token" });
     }
+  });
+
+  // Chats page first paint in one round trip: the agent token plus the open and
+  // unanswered lists (and the deep-linked conversation), fetched server to
+  // server so the browser skips the token request and the CORS preflights.
+  // Any list the chat service fails to give comes back null; the page then
+  // loads it itself, so a slow chat service never blocks the token.
+  app.get("/api/chat/bootstrap", requireAdmin, async (req, res) => {
+    if (agentTokenUnavailable(req, res)) return;
+    let auth;
+    try {
+      auth = agentToken(req);
+    } catch (err) {
+      log("error", "chat_agent_token_failed", { message: err.message });
+      return res.status(500).json({ error: "Could not issue token" });
+    }
+    const base = String(process.env.CHAT_API_URL).replace(/\/+$/, "");
+    const get = async (path) => {
+      try {
+        const r = await fetch(base + path, { headers: { Authorization: `Bearer ${auth.token}` }, signal: AbortSignal.timeout(5000) });
+        return r.ok ? await r.json() : null;
+      } catch {
+        return null;
+      }
+    };
+    const selected = typeof req.query.selected === "string" && /^[0-9a-f-]{36}$/.test(req.query.selected) ? req.query.selected : null;
+    const [open, unanswered, conversation] = await Promise.all([
+      get("/api/agent/conversations?status=open&limit=200"),
+      get("/api/agent/conversations?status=unanswered&limit=200"),
+      selected ? get(`/api/agent/conversations/${selected}`) : null,
+    ]);
+    res.set("Cache-Control", "no-store");
+    res.json({ ...auth, open, unanswered, selected: conversation });
   });
 
   app.get("/api/chat/customer", requireAdmin, async (req, res) => {
