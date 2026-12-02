@@ -36,7 +36,7 @@ test('application admin mail: subject, escaped name (old bug), deep link, attach
   const m = applicationAdminMail({ insertId: 2041, full_name: 'Maria <b>Santos</b>', birthday: '1958-03-14', contact_number: '09171234567', email_address: 'maria@x.ph', id_number: 'ID-1' }, meta, 1, { base: 'https://a/apps/gw', logoUrl: 'https://l/x.png' })
   assert.equal(m.subject, '[Mediko] New application #2041 — Maria <b>Santos</b>')
   assert.ok(!m.html.includes('<b>Santos</b>'))
-  assert.match(m.html, /https:\/\/a\/apps\/gw\/admin-dashboard\/applications\/2041/)
+  assert.match(m.html, /https:\/\/a\/apps\/gw\/admin-dashboard\/requests\/senior-pwd\/2041/)
   assert.match(m.html, /1 image \(ID photo\)/)
   assert.match(m.html, /March 14, 1958/)
 })
