@@ -27,6 +27,7 @@ const { serveUpload } = require("./lib/uploads");
 const { ensureMobileAppTables, MEDIA_DIR: APP_MEDIA_DIR, MEDIA_ROUTE: APP_MEDIA_ROUTE } = require("./lib/mobileApp");
 const { ensureCartSyncTable } = require("./lib/cartSync");
 const { ensurePushTables } = require("./lib/push");
+const { handleFulfillmentEventWebhook } = require("./lib/pushEvents");
 const { ensureSmsBlastTables, ensureSmsTable, handleFulfillmentCreateWebhook } = require("./lib/sms");
 const { ensureTemplatesTable } = require("./lib/templates");
 
@@ -84,6 +85,13 @@ app.post(
   "/webhooks/shopify/fulfillments-create",
   express.raw({ type: "application/json", limit: "1mb" }),
   handleFulfillmentCreateWebhook,
+);
+
+// Order progress (out for delivery, delivered) for app push notifications.
+app.post(
+  "/webhooks/shopify/fulfillment-events",
+  express.raw({ type: "application/json", limit: "1mb" }),
+  handleFulfillmentEventWebhook,
 );
 
 // Chat service events are HMAC-signed over the raw body, so mount before the
