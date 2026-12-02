@@ -8,6 +8,7 @@ const { fetchOrderNodes } = require("../lib/liveChat");
 const { normalizeOrderNumber, orderNameQuery, pickOrder } = require("../lib/orders");
 const { shopifyConfigured } = require("../lib/shopifyAdmin");
 const { setSetupFlag } = require("../lib/setup");
+const tracking = require("../lib/tracking");
 const { SMS_BLAST_COUNTS_SQL, SMS_BLAST_MAX_RECIPIENTS, buildShippingSms, deliverShippingSms, fillSmsBlast, getSmsAccountCached, getSmsConfig, normalizePhMobile, normalizeSmsAudience, parseId, resolveSmsAudience, runSmsBlast, runningSmsBlasts, sendSemaphoreSms, shippingSmsFromOrder, validateSmsBlastContent } = require("../lib/sms");
 
 module.exports = function register(app) {
@@ -152,6 +153,38 @@ module.exports = function register(app) {
       log("error", "sms_test_log_failed", { message: err.message });
     }
   }
+
+  // Delivery tracking (lib/tracking.js): status, follow recent shipments, check now.
+  app.get("/api/tracking", requireAdmin, async (_req, res) => {
+    try {
+      res.json(await tracking.trackingStatus());
+    } catch (err) {
+      log("error", "tracking_status_failed", { message: err.message });
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.post("/api/tracking/backfill", requireAdmin, async (_req, res) => {
+    if (!tracking.trackingConfigured()) return res.status(503).json({ error: "Delivery tracking isn't set up (TRACK17_API_KEY)." });
+    try {
+      const added = await tracking.backfill(14);
+      const r = await tracking.pollOnce();
+      res.json({ added, ...r });
+    } catch (err) {
+      log("error", "tracking_backfill_failed", { message: err.message });
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.post("/api/tracking/poll", requireAdmin, async (_req, res) => {
+    if (!tracking.trackingConfigured()) return res.status(503).json({ error: "Delivery tracking isn't set up (TRACK17_API_KEY)." });
+    try {
+      res.json(await tracking.pollOnce());
+    } catch (err) {
+      log("error", "tracking_poll_failed", { message: err.message });
+      res.status(500).json({ error: err.message });
+    }
+  });
 
   app.post("/api/sms/test", requireAdmin, async (req, res) => {
     if (!getSmsConfig().apiKey) return res.status(503).json({ error: "No Semaphore API key set." });

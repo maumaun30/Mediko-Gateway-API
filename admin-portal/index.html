@@ -1752,6 +1752,37 @@
   }
 
   // ── Shipping SMS ───────────────────────────────────────────────────────────
+  // Settings › Shipping SMS › Delivery tracking (lib/tracking.js): J&T progress
+  // written onto Shopify fulfillments, which drives the app and its notifications.
+  function trackingSection(t) {
+    if (!t) return '';
+    if (!t.configured) {
+      return `<s-section heading="Delivery tracking"><s-paragraph>Off. Shopify doesn't get J&T Philippines tracking updates by itself, so orders stay "Shipped" unless marked delivered by hand. Ask your developer to add the 17TRACK API key on the server to follow J&T shipments automatically.</s-paragraph></s-section>`;
+    }
+    const q = t.quota && t.quota.remaining != null ? `${num(t.quota.remaining)} of ${num(t.quota.total)} left` : '—';
+    const label = { pending: 'Waiting for courier', in_transit: 'In transit', out_for_delivery: 'Out for delivery', ready_for_pickup: 'Ready for pickup', attempted_delivery: 'Delivery attempted', delivered: 'Delivered' };
+    const rows = t.recent.map((r) => `<s-table-row>
+      <s-table-cell><s-stack gap="none"><s-text type="strong">${esc(r.order_name || '—')}</s-text><s-text color="subdued">${esc(r.tracking_number)}</s-text></s-stack></s-table-cell>
+      <s-table-cell>${esc(label[r.status] || r.status)}${r.last_error ? `<br><s-text tone="critical">${esc(r.last_error)}</s-text>` : ''}</s-table-cell>
+      <s-table-cell>${dateCell(r.last_checked)}</s-table-cell>
+    </s-table-row>`).join('');
+    return `<s-section heading="Delivery tracking">
+      <s-stack gap="base">
+        <s-paragraph>J&T shipments are checked every few hours with ${esc(t.provider)}; out for delivery and delivered are written to the Shopify order, which updates the app and sends the customer a notification.</s-paragraph>
+        <s-grid gap="base" gridTemplateColumns="repeat(auto-fit, minmax(9rem, 1fr))">
+          <s-stack gap="small-200"><s-text color="subdued">Following</s-text><s-heading>${num(t.following)}</s-heading></s-stack>
+          <s-stack gap="small-200"><s-text color="subdued">Delivered</s-text><s-heading>${num(t.delivered)}</s-heading></s-stack>
+          <s-stack gap="small-200"><s-text color="subdued">${esc(t.provider)} allowance</s-text><s-heading>${esc(q)}</s-heading></s-stack>
+        </s-grid>
+        <s-stack direction="inline" gap="small-200">
+          <s-button id="tracking-backfill">Follow recent shipments</s-button>
+          <s-button id="tracking-poll" variant="tertiary">Check now</s-button>
+        </s-stack>
+        ${rows ? `<s-table><s-table-header-row><s-table-header listSlot="primary">Order</s-table-header><s-table-header listSlot="inline">Status</s-table-header><s-table-header>Checked</s-table-header></s-table-header-row><s-table-body>${rows}</s-table-body></s-table>` : ''}
+      </s-stack>
+    </s-section>`;
+  }
+
   async function viewShippingSms() {
     const q = qs();
     const state = { status: q.get('status') || 'all', search: q.get('search') || '' };
@@ -1759,10 +1790,11 @@
     const params = new URLSearchParams({ page, limit: 20 });
     if (state.status !== 'all') params.set('status', state.status);
     if (state.search) params.set('search', state.search);
-    const [s, log, acct] = await Promise.all([
+    const [s, log, acct, trk] = await Promise.all([
       api('/api/sms/settings'),
       api(`/api/sms/notifications?${params}`),
       api('/api/sms/account').catch((e) => ({ error: e.message })),
+      api('/api/tracking').catch(() => null),
     ]);
     const meta = log.metadata; const c = log.counts || {};
     const allCount = Object.values(c).reduce((a, b) => a + Number(b), 0);
@@ -1809,6 +1841,7 @@
           <s-button id="copy-webhook">Copy</s-button>
         </s-grid>
       </s-section>
+      ${trackingSection(trk)}
       ${statusTabs('/settings/shipping-sms', state, state.status, [['all', 'All', allCount], ['sent', 'Sent', c.sent || 0], ['failed', 'Failed', c.failed || 0], ['skipped', 'Skipped', c.skipped || 0], ['queued', 'Queued', c.queued || 0]])}
       ${log.data.length
         ? `<s-section padding="none"><s-table id="sms-table" paginate ${meta.current_page < meta.total_pages ? 'hasNextPage' : ''} ${meta.current_page > 1 ? 'hasPreviousPage' : ''}>
@@ -1835,6 +1868,14 @@
     </s-modal>`;
 
     on('f-search', 'change', (e) => go(withQuery('/settings/shipping-sms', { ...state, search: e.currentTarget.value.trim() })));
+    for (const [id, path, done] of [['tracking-backfill', '/api/tracking/backfill', (r) => `Following ${plural(r.added, 'new shipment')}; ${plural(r.updated, 'status')} updated`], ['tracking-poll', '/api/tracking/poll', (r) => `Checked ${plural(r.checked, 'shipment')}; ${plural(r.updated, 'status')} updated`]]) {
+      on(id, 'click', async (e) => {
+        const btn = e.currentTarget; btn.loading = true;
+        try { toast(done(await api(path, { method: 'POST' }))); viewShippingSms(); }
+        catch (err) { toast(err.message, true); }
+        finally { btn.loading = false; }
+      });
+    }
     wirePaging('sms-table', '/settings/shipping-sms', state, meta);
     wireTestSms(() => viewShippingSms());
     on('refresh-credits', 'click', () => viewShippingSms());
