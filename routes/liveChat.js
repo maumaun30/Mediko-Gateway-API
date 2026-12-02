@@ -10,6 +10,8 @@ const { EMAIL_LIST_RE } = require("../lib/settings");
 const { verifyAppProxy } = require("../lib/shopify");
 const { shopifyGraphQL } = require("../lib/shopifyAdmin");
 const { customerById, signCustomerTicket } = require("../lib/chatTicket");
+const { syncCustomerCart, toCartToken } = require("../lib/cartSync");
+const { cartSyncLimiter } = require("../lib/limits");
 
 module.exports = function register(app) {
   // 5-minute agent token for the Chats page (staff id from the Shopify session).
@@ -201,6 +203,27 @@ module.exports = function register(app) {
     } catch (err) {
       log("error", "app_proxy_chat_ticket_failed", { message: err.message });
       res.status(500).json({ error: "Chat ticket failed" });
+    }
+  });
+
+  // The logged-in website customer's cart, shared with the app (lib/cartSync.js):
+  // /apps/mediko/cart-sync. Body { cart } = the browser's cart cookie value (or
+  // null); answers { cart } = the cookie value the browser should use (or null).
+  app.post("/proxy/cart-sync", cartSyncLimiter, async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    const v = verifyAppProxy(req.query, process.env.SHOPIFY_CLIENT_SECRET);
+    const shopOk = v.ok && v.shop.toLowerCase() === String(process.env.SHOPIFY_SHOP_DOMAIN || "").toLowerCase();
+    if (!shopOk) {
+      log("warn", "app_proxy_rejected", { ip: req.ip, route: "cart_sync" });
+      return res.status(401).json({ error: "Unauthorized" });
+    }
+    if (!v.customerId) return res.json({ loggedIn: false, cart: null });
+    try {
+      const gid = await syncCustomerCart(v.customerId, req.body && req.body.cart, "website");
+      res.json({ loggedIn: true, cart: gid ? toCartToken(gid) : null });
+    } catch (err) {
+      log("error", "proxy_cart_sync_failed", { message: err.message });
+      res.status(500).json({ error: "Cart sync failed" });
     }
   });
 
