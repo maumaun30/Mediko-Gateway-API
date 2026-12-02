@@ -336,7 +336,7 @@
     [/^\/marketing\/(email|sms)$/, viewBlastList],
     [/^\/marketing\/(email|sms)\/new$/, viewBlastCreate],
     [/^\/marketing\/(email|sms)\/(\d+)$/, viewBlastDetail],
-    [/^\/marketing\/push$/, viewPushSoon],
+    [/^\/marketing\/push$/, viewPush],
     [/^\/settings$/, viewSettings],
     [/^\/settings\/shipping-sms$/, viewShippingSms],
     [/^\/settings\/templates$/, viewTemplates],
@@ -362,7 +362,7 @@
     marketing: [
       { label: 'Email blasts', path: '/marketing/email', match: /^\/marketing(\/email(\/.*)?)?$/ },
       { label: 'SMS blasts', path: '/marketing/sms', match: /^\/marketing\/sms/ },
-      { label: 'Push notifications', path: '/marketing/push', match: /^\/marketing\/push/, soon: true },
+      { label: 'Push notifications', path: '/marketing/push', match: /^\/marketing\/push/ },
     ],
     settings: [
       { label: 'General', path: '/settings', match: /^\/settings$/ },
@@ -400,11 +400,54 @@
     });
   }
 
-  async function viewPushSoon() {
-    $app.innerHTML = `<s-page heading="Push notifications"><s-stack gap="base">
+  // Marketing › Push notifications: app installs, a test send, recent notifications.
+  // Order-shipped notifications go out automatically from the fulfilment webhook.
+  async function viewPush() {
+    const d = await api('/api/push');
+    const KIND = { order_shipped: 'Order shipped', test: 'Test', chat_reply: 'Chat reply', promo: 'Promotion' };
+    const stat = (label, value, hint) => `<s-section><s-stack gap="small-200"><s-text color="subdued">${esc(label)}</s-text><s-heading>${esc(value)}</s-heading>${hint ? `<s-text color="subdued">${esc(hint)}</s-text>` : ''}</s-stack></s-section>`;
+    const rows = d.recent.map((n) => `<s-table-row>
+      <s-table-cell><s-stack gap="none"><s-text type="strong">${esc(n.title)}</s-text><span class="cell-text">${esc(n.body)}</span></s-stack></s-table-cell>
+      <s-table-cell>${badge(KIND[n.kind] || n.kind)}</s-table-cell>
+      <s-table-cell>${num(n.sent)} of ${num(n.devices)}${n.failed ? ` · ${num(n.failed)} failed` : ''}</s-table-cell>
+      <s-table-cell>${dateCell(n.created_at)}</s-table-cell>
+    </s-table-row>`).join('');
+    $app.innerHTML = `<s-page heading="Push notifications">
+      <s-button slot="primary-action" variant="primary" commandFor="push-test-modal" command="--show">Send test</s-button>
+      <s-stack gap="base">
       ${pageTitle('Push notifications')}
-      ${emptyState('Push notifications are coming', 'Send app notifications about orders, promotions and health tips from here once the Mediko app is in the stores.')}
-    </s-stack></s-page>`;
+      <s-grid gap="base" gridTemplateColumns="repeat(auto-fit, minmax(12rem, 1fr))">
+        ${stat('Phones with notifications on', num(d.devices.total), `${num(d.devices.android)} Android · ${num(d.devices.ios)} iPhone`)}
+        ${stat('Signed in', num(d.devices.signedIn), 'Get order and chat notifications')}
+      </s-grid>
+      <s-banner tone="info">Customers get <b>Order shipped</b> automatically when an order is fulfilled, if they use the app signed in with notifications on. Promotions are coming next.</s-banner>
+      ${d.recent.length
+        ? `<s-section padding="none"><s-table>
+            <s-table-header-row><s-table-header listSlot="primary">Notification</s-table-header><s-table-header listSlot="inline">Type</s-table-header>
+              <s-table-header>Delivered</s-table-header><s-table-header>Date</s-table-header></s-table-header-row>
+            <s-table-body>${rows}</s-table-body></s-table></s-section>`
+        : emptyState('No notifications sent yet', 'Send a test to a customer who has the app, or wait for the next fulfilled order.')}
+    </s-stack></s-page>
+    <s-modal id="push-test-modal" heading="Send a test notification">
+      <s-stack gap="base">
+        <s-paragraph>Sends “Test from Mediko” to every phone where this customer is signed in to the app with notifications on.</s-paragraph>
+        <s-text-field id="push-test-email" label="Customer email" placeholder="customer@example.com"></s-text-field>
+      </s-stack>
+      <s-button slot="primary-action" variant="primary" id="push-test-send">Send test</s-button>
+      <s-button slot="secondary-actions" commandFor="push-test-modal" command="--hide">Cancel</s-button>
+    </s-modal>`;
+    on('push-test-send', 'click', async (e) => {
+      const btn = e.currentTarget; const field = byId('push-test-email');
+      field.error = ''; btn.loading = true;
+      try {
+        const r = await api('/api/push/test', { method: 'POST', body: { email: field.value } });
+        hideModal('push-test-modal');
+        toast(`Sent to ${plural(r.sent, 'phone')}${r.failed ? ` (${num(r.failed)} failed)` : ''}`);
+        viewPush();
+      } catch (err) {
+        if (err.status === 400 || err.status === 404) field.error = err.message; else toast(`Couldn’t send: ${err.message}`, true);
+      } finally { btn.loading = false; }
+    });
   }
 
   async function route() {
