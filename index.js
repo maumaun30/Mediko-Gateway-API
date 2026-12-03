@@ -22,6 +22,7 @@ const { orderNameQuery, pickOrder, orderStatusResult, ORDER_FIELDS, normalizeOrd
 const { TESTING_MODE } = require("./lib/config");
 const { ensureBlastTables } = require("./lib/emailBlasts");
 const { RECORD_TABLES } = require("./lib/inbox");
+const { ensureRequestColumns } = require("./lib/requests");
 const { handleChatEvent, handleOrderStatus } = require("./lib/liveChat");
 const { serveUpload } = require("./lib/uploads");
 const { ensureMobileAppTables, MEDIA_DIR: APP_MEDIA_DIR, MEDIA_ROUTE: APP_MEDIA_ROUTE } = require("./lib/mobileApp");
@@ -170,6 +171,7 @@ db.getConnection((err, conn) => {
     ensureTemplatesTable();
     ensureContactTable();
     ensureReturnsTable();
+    ensureRequestColumns();
     ensureBlastTables();
     ensureSmsTable();
     ensureSmsBlastTables();
@@ -446,6 +448,7 @@ require("./routes/sms")(app);
 
 // ── Mobile app content (public /api/app/config + portal page) ─────────────────
 require("./routes/mobileApp")(app);
+require("./routes/appRequests")(app);
 
 
 

@@ -210,6 +210,8 @@
     queued: 'info', sending: 'info', interrupted: 'warning',
   };
   const cap = (s) => String(s || '').charAt(0).toUpperCase() + String(s || '').slice(1);
+  // Requests sent from the Mediko app (signed-in customer) carry source = 'app'.
+  const appTag = (r) => (r && r.source === 'app' ? ' <s-badge tone="info">App</s-badge>' : '');
   const badge = (status, slot = '') => `<s-badge tone="${TONES[status] || 'neutral'}"${slot ? ` slot="${slot}"` : ''}>${esc(cap(status || 'pending'))}</s-badge>`;
 
   const qs = () => new URLSearchParams(location.search);
@@ -858,7 +860,7 @@
         </s-stack></s-table-cell>
         <s-table-cell>${cfg.keyCell(r)}</s-table-cell>
         <s-table-cell>${dateCell(r.created_at)}</s-table-cell>
-        <s-table-cell>${badge(status)}</s-table-cell>
+        <s-table-cell>${badge(status)}${appTag(r)}</s-table-cell>
         <s-table-cell>
           <s-button icon="menu-horizontal" variant="tertiary" commandFor="row-menu-${r.id}" accessibilityLabel="Actions for ${esc(r.full_name)}"></s-button>
           <s-menu id="row-menu-${r.id}" accessibilityLabel="Actions for ${esc(r.full_name)}">
@@ -1229,7 +1231,7 @@
       ${badge(status, 'accessory')}
       ${actions}
       <s-stack gap="base">
-      ${pageTitle(esc(a.full_name), badge(status))}
+      ${pageTitle(esc(a.full_name), badge(status) + appTag(a))}
       ${status === 'rejected' && a.rejection_reason ? `<s-banner tone="critical" heading="Rejected">${esc(a.rejection_reason)}</s-banner>` : ''}
       <s-section heading="ID photos">
         ${photos.length ? photoGrid(photos, 'ID photo') : '<s-text color="subdued">No photos uploaded.</s-text>'}
@@ -1380,7 +1382,7 @@
            <s-button slot="secondary-actions" id="reject-ret">Reject</s-button>`
         : `<s-button slot="secondary-actions" commandFor="revert-ret-modal" command="--show">Revert</s-button>`}
       <s-stack gap="base">
-      ${pageTitle(`Return for ${esc(r.order_number)}`, badge(status))}
+      ${pageTitle(`Return for ${esc(r.order_number)}`, badge(status) + appTag(r))}
       ${status === 'rejected' && r.rejection_reason ? `<s-banner tone="critical" heading="Rejected">${esc(r.rejection_reason)}</s-banner>` : ''}
       <s-section heading="Items to return"><s-paragraph><span class="prewrap">${esc(r.items_to_return)}</span></s-paragraph></s-section>
       <s-section heading="Reason"><s-paragraph><span class="prewrap">${esc(r.reason)}</span></s-paragraph></s-section>
