@@ -23,6 +23,7 @@ const { TESTING_MODE } = require("./lib/config");
 const { ensureBlastTables } = require("./lib/emailBlasts");
 const { RECORD_TABLES } = require("./lib/inbox");
 const { ensureRequestColumns } = require("./lib/requests");
+const { ensureDeletionTable } = require("./lib/accountDeletion");
 const { handleChatEvent, handleOrderStatus } = require("./lib/liveChat");
 const { serveUpload } = require("./lib/uploads");
 const { ensureMobileAppTables, MEDIA_DIR: APP_MEDIA_DIR, MEDIA_ROUTE: APP_MEDIA_ROUTE } = require("./lib/mobileApp");
@@ -71,12 +72,12 @@ const corsMiddleware = cors({
   optionsSuccessStatus: 200,
 });
 
-// The unsubscribe page posts its form back to this host, which isn't in
-// ALLOWED_ORIGINS. That route is token-guarded and credential-free, so skip CORS.
+// The unsubscribe and account-deletion pages post their forms back to this host, which isn't in
+// ALLOWED_ORIGINS. Those routes are credential-free (and rate limited), so skip CORS.
 // /internal/chat-events and /internal/order-status are server-to-server
 // (HMAC-signed by the chat service), so they skip CORS too.
 app.use((req, res, next) =>
-  req.path === "/api/unsubscribe" || req.path === "/internal/chat-events" || req.path === "/internal/order-status"
+  req.path === "/api/unsubscribe" || req.path === "/account-deletion" || req.path === "/internal/chat-events" || req.path === "/internal/order-status"
     ? next()
     : corsMiddleware(req, res, next),
 );
@@ -172,6 +173,7 @@ db.getConnection((err, conn) => {
     ensureContactTable();
     ensureReturnsTable();
     ensureRequestColumns();
+    ensureDeletionTable();
     ensureBlastTables();
     ensureSmsTable();
     ensureSmsBlastTables();
@@ -449,6 +451,7 @@ require("./routes/sms")(app);
 // ── Mobile app content (public /api/app/config + portal page) ─────────────────
 require("./routes/mobileApp")(app);
 require("./routes/appRequests")(app);
+require("./routes/accountDeletion")(app);
 
 
 
