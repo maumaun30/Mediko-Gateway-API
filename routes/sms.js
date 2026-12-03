@@ -167,9 +167,9 @@ module.exports = function register(app) {
   app.post("/api/tracking/backfill", requireAdmin, async (_req, res) => {
     if (!tracking.trackingConfigured()) return res.status(503).json({ error: "Delivery tracking isn't set up (TRACK17_API_KEY)." });
     try {
-      const added = await tracking.backfill(14);
+      const report = await tracking.backfill(14);
       const r = await tracking.pollOnce();
-      res.json({ added, ...r });
+      res.json({ ...report, ...r });
     } catch (err) {
       log("error", "tracking_backfill_failed", { message: err.message });
       res.status(500).json({ error: err.message });

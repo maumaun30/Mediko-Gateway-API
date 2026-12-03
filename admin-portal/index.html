@@ -1757,18 +1757,18 @@
   function trackingSection(t) {
     if (!t) return '';
     if (!t.configured) {
-      return `<s-section heading="Delivery tracking"><s-paragraph>Off. Shopify doesn't get J&T Philippines tracking updates by itself, so orders stay "Shipped" unless marked delivered by hand. Ask your developer to add the 17TRACK API key on the server to follow J&T shipments automatically.</s-paragraph></s-section>`;
+      return `<s-section heading="Delivery tracking"><s-paragraph>Off. Shopify doesn't get Philippine couriers' tracking updates by itself, so orders stay "Shipped" unless marked delivered by hand. Ask your developer to add the 17TRACK API key on the server to follow J&T shipments automatically.</s-paragraph></s-section>`;
     }
     const q = t.quota && t.quota.remaining != null ? `${num(t.quota.remaining)} of ${num(t.quota.total)} left` : '—';
     const label = { pending: 'Waiting for courier', in_transit: 'In transit', out_for_delivery: 'Out for delivery', ready_for_pickup: 'Ready for pickup', attempted_delivery: 'Delivery attempted', delivered: 'Delivered' };
     const rows = t.recent.map((r) => `<s-table-row>
-      <s-table-cell><s-stack gap="none"><s-text type="strong">${esc(r.order_name || '—')}</s-text><s-text color="subdued">${esc(r.tracking_number)}</s-text></s-stack></s-table-cell>
+      <s-table-cell><s-stack gap="none"><s-text type="strong">${esc(r.order_name || '—')}</s-text><s-text color="subdued">${esc([r.carrier_name || 'J&T Express', r.tracking_number].join(' · '))}</s-text></s-stack></s-table-cell>
       <s-table-cell>${esc(label[r.status] || r.status)}${r.last_error ? `<br><s-text tone="critical">${esc(r.last_error)}</s-text>` : ''}</s-table-cell>
       <s-table-cell>${dateCell(r.last_checked)}</s-table-cell>
     </s-table-row>`).join('');
     return `<s-section heading="Delivery tracking">
       <s-stack gap="base">
-        <s-paragraph>J&T shipments are checked every few hours with ${esc(t.provider)}; out for delivery and delivered are written to the Shopify order, which updates the app and sends the customer a notification.</s-paragraph>
+        <s-paragraph>Shipments with J&T, LBC, Ninja Van, Flash and other Philippine couriers are checked every few hours with ${esc(t.provider)}; out for delivery and delivered are written to the Shopify order, which updates the app and sends the customer a notification.</s-paragraph>
         <s-grid gap="base" gridTemplateColumns="repeat(auto-fit, minmax(9rem, 1fr))">
           <s-stack gap="small-200"><s-text color="subdued">Following</s-text><s-heading>${num(t.following)}</s-heading></s-stack>
           <s-stack gap="small-200"><s-text color="subdued">Delivered</s-text><s-heading>${num(t.delivered)}</s-heading></s-stack>
@@ -1868,7 +1868,16 @@
     </s-modal>`;
 
     on('f-search', 'change', (e) => go(withQuery('/settings/shipping-sms', { ...state, search: e.currentTarget.value.trim() })));
-    for (const [id, path, done] of [['tracking-backfill', '/api/tracking/backfill', (r) => `Following ${plural(r.added, 'new shipment')}; ${plural(r.updated, 'status')} updated`], ['tracking-poll', '/api/tracking/poll', (r) => `Checked ${plural(r.checked, 'shipment')}; ${plural(r.updated, 'status')} updated`]]) {
+    const backfillText = (r) => {
+      const skipped = [
+        r.already && `${num(r.already)} already followed`,
+        r.delivered && `${num(r.delivered)} already delivered`,
+        r.no_number && `${num(r.no_number)} without a tracking number`,
+        r.other_courier && `${num(r.other_courier)} with other couriers (${Object.entries(r.couriers || {}).map(([k, v]) => `${k}: ${v}`).join(', ')})`,
+      ].filter(Boolean);
+      return `Checked ${plural(r.scanned, 'shipment')} from the last 14 days: following ${num(r.added)} new; ${num(r.updated)} status${r.updated === 1 ? '' : 'es'} updated.${skipped.length ? ` Skipped: ${skipped.join('; ')}.` : ''}`;
+    };
+    for (const [id, path, done] of [['tracking-backfill', '/api/tracking/backfill', backfillText], ['tracking-poll', '/api/tracking/poll', (r) => `Checked ${plural(r.checked, 'shipment')}; ${plural(r.updated, 'status')} updated`]]) {
       on(id, 'click', async (e) => {
         const btn = e.currentTarget; btn.loading = true;
         try { toast(done(await api(path, { method: 'POST' }))); viewShippingSms(); }

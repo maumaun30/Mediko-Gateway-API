@@ -18,3 +18,16 @@ test("only courier statuses Shopify knows are written", () => {
   assert.deepEqual(Object.values(SHOPIFY_STATUS), ["IN_TRANSIT", "OUT_FOR_DELIVERY", "READY_FOR_PICKUP", "ATTEMPTED_DELIVERY", "DELIVERED"]);
   assert.equal(SHOPIFY_STATUS.pending, undefined);
 });
+
+const { carrierFor } = require("../lib/tracking");
+
+test("carrierFor maps Shopify courier names to 17TRACK PH carriers", () => {
+  assert.equal(carrierFor("J&T Express").code, 100240);
+  assert.equal(carrierFor("LBC").code, 100264);
+  assert.equal(carrierFor("LBC Express").code, 100264);
+  assert.equal(carrierFor("Ninja Van").code, 100126);
+  assert.equal(carrierFor("Flash Express").code, 100480);
+  assert.equal(carrierFor("JRS Express").code, 101509);
+  assert.equal(carrierFor("Grab Express"), null);
+  assert.equal(carrierFor(""), null);
+});
