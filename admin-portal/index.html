@@ -58,6 +58,7 @@
     .chat-pv-text { min-width: 0; }
     .chat-pv-text .cell-one { max-width: 100%; }
     .chat-msg.from-user { align-self: flex-start; }
+    .chat-photo-img { display: block; max-width: 240px; max-height: 320px; width: auto; height: auto; border-radius: 8px; margin: 4px 0; }
     .chat-msg.from-agent { align-self: flex-end; }
     .chat-mobile { display: none; }
     @media (max-width: 767px) {
@@ -161,7 +162,14 @@
       const exp = Date.parse(r && r.expiresAt);
       if (r && r.token && Number.isFinite(exp)) cached = { token: r.token, apiUrl: String(r.apiUrl || '').replace(/\/+$/, ''), exp };
     }
-    return { token, api: chatApi, seed };
+    /** A binary from the chat service (customer photos) as a blob URL. */
+    async function blobUrl(path) {
+      let res = await call(path, { method: 'GET' }, false);
+      if (res.status === 401) res = await call(path, { method: 'GET' }, true);
+      if (!res.ok) throw new Error(`Chat service error ${res.status}`);
+      return URL.createObjectURL(await res.blob());
+    }
+    return { token, api: chatApi, seed, blobUrl };
   })();
 
   // Chats page: start its one-round-trip bootstrap (token + lists + the linked
@@ -2822,7 +2830,25 @@
       }
       return userPreviews.get(url);
     };
+    // Customer photos: fetched with the agent token (they're private), shown as
+    // blob URLs; tap to open full size in a new tab.
+    const photoUrls = new Map();
+    function fillPhotos() {
+      $msgs.querySelectorAll('[data-photo-id]').forEach((el) => {
+        const id = el.dataset.photoId;
+        el.removeAttribute('data-photo-id');
+        if (!photoUrls.has(id)) photoUrls.set(id, chatClient.blobUrl(`/api/agent/photo/${id}`).catch(() => null));
+        photoUrls.get(id).then((url) => {
+          if (!el.isConnected) return;
+          el.innerHTML = url
+            ? `<a href="${url}" target="_blank" rel="noopener"><img class="chat-photo-img" src="${url}" alt="Photo from the customer"></a>`
+            : '<s-text color="subdued">Photo couldn’t be loaded.</s-text>';
+          scrollThread(false);
+        });
+      });
+    }
     function fillUserPreviews() {
+      fillPhotos();
       $msgs.querySelectorAll('[data-pv-url]').forEach((el) => {
         const url = el.dataset.pvUrl;
         el.removeAttribute('data-pv-url');
@@ -2835,7 +2861,8 @@
       return `<div class="chat-msg ${agent ? 'from-agent' : 'from-user'}">
         <s-box padding="small-200" borderRadius="large" background="${agent ? 'strong' : 'base'}" border="base">
           <s-stack gap="none">
-            <s-text><span class="prewrap">${esc(m.content)}</span></s-text>
+            ${m.image?.id && CHAT_ID_RE.test(m.image.id) ? `<div class="chat-photo" data-photo-id="${esc(m.image.id)}"><s-spinner accessibilityLabel="Loading photo" size="small"></s-spinner></div>` : ''}
+            ${m.image && m.content === 'Sent a photo' ? '' : `<s-text><span class="prewrap">${esc(m.content)}</span></s-text>`}
             ${m.preview ? previewCard(m.preview) : ''}
             ${userLink ? `<div data-pv-url="${esc(userLink)}"></div>` : ''}
             <s-text color="subdued"><span class="nowrap">${esc(agent ? 'Mediko Support · ' : '')}${esc(fmtShort(chatTime(m.created_at)))}</span></s-text>
