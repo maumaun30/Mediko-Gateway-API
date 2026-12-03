@@ -4,7 +4,7 @@ const { queryAsync } = require("../lib/db");
 const { log } = require("../lib/log");
 const { adminName } = require("../lib/settings");
 const { toSmsText } = require("../lib/smsText");
-const { DECISION_RECORDS, TEMPLATES, fillTemplate, getTemplate, isTemplateEnabled, loadTemplates, recordVars, setTemplateEnabled, validateTemplateInput } = require("../lib/templates");
+const { DECISION_RECORDS, TEMPLATES, TEMPLATE_LIMITS, fillTemplate, getTemplate, isTemplateEnabled, loadTemplates, recordVars, renderEmail, setTemplateEnabled, validateTemplateInput } = require("../lib/templates");
 
 module.exports = function register(app) {
   app.get("/api/templates", requireAdmin, (_req, res) => {
@@ -52,6 +52,22 @@ module.exports = function register(app) {
   });
 
   // Switch a customer email on/off (off = not sent; the admin copy of a form still goes).
+  // The real email HTML for unsaved text, so the Templates page can show it
+  // exactly as customers will see it. Sample values come from the portal.
+  app.post("/api/templates/preview", requireAdmin, (req, res) => {
+    const key = String(req.body?.key || "");
+    const def = Object.hasOwn(TEMPLATES, key) ? TEMPLATES[key] : null;
+    if (!def || def.channel !== "email") return res.status(404).json({ error: "Unknown email template." });
+    const str = (v, max) => String(v ?? "").slice(0, max);
+    const vars = {};
+    for (const k of def.vars) vars[k] = str(req.body?.vars?.[k], 2000);
+    const { subject, html } = renderEmail(key, vars, {
+      subject: str(req.body.subject, TEMPLATE_LIMITS.subject),
+      body: str(req.body.body, TEMPLATE_LIMITS.email),
+    });
+    res.json({ subject, html });
+  });
+
   app.put("/api/templates/:key/enabled", requireAdmin, async (req, res) => {
     const def = TEMPLATES[req.params.key];
     if (!def || def.channel !== "email") return res.status(404).json({ error: "Unknown email template." });

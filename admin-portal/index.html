@@ -20,6 +20,7 @@
     .nowrap { white-space: nowrap; }
     .cell-one { display: block; max-width: 22rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .prewrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+    .email-preview { display: block; width: 100%; height: 620px; border: 0; border-radius: 8px; background: #f1f5f9; }
     /* In-page title (the admin title bar also shows it). */
     .page-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     /* Group tabs under the title (Requests, Marketing, Settings). Scrolls sideways on narrow screens. */
@@ -1581,7 +1582,7 @@
                <s-stack direction="inline" gap="small" alignItems="center" id="sms-counter"></s-stack>
                <s-text color="subdued">1 credit per 160 characters, up to 3. Type {{name}} for each person’s first name. Accents and emoji are removed before sending.</s-text>`
             : `<s-text-field id="b-title" label="Subject" maxLength="200"></s-text-field>
-               <s-text-area id="b-body" label="Body" rows="10" details="Plain text. Type {{name}} to add each person’s name. A signature and unsubscribe link are added automatically."></s-text-area>`}
+               <s-text-area id="b-body" label="Body" rows="10" details="Type {{name}} for each person’s name. A blank line starts a paragraph, **text** is bold, and [Button text](https://…) on its own line is a button. The Mediko design, signature and unsubscribe link are added automatically. Send a test to see it."></s-text-area>`}
         </s-stack>
       </s-section>
       <s-section heading="Send a test">
@@ -1931,6 +1932,7 @@
     name: 'Maria Santos', first_name: 'Maria', id_number: 'SC-034-2219', reference_id: '123',
     order: '#MK1028', items: 'Vitamin C 500mg ×2', reason: 'The ID photo is too blurry to read.',
     message: 'Is losartan 50mg available for delivery this week?',
+    messages: '> Opo, available po ang losartan 50mg.\n>\n> Puwede na po kayong mag-order sa app o website.',
     courier: 'J&T Express', tracking: '782044190031', link: 'https://www.jtexpress.ph/appExpressTrack?wayBillNo=782044190031',
   };
   function fillTpl(text, vars, keep = []) {
@@ -1942,8 +1944,6 @@
       })
       .replace(/\{\{\s*(\w+)\s*\}\}/g, (m, k) => (keep.includes(k) ? m : val(k)));
   }
-  const previewEmail = (text) => esc(fillTpl(text, SAMPLE_VARS).replace(/\n{3,}/g, '\n\n').trim())
-    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
   function smsCost(text) {
     const { len, parts } = smsSegments(smsClean(text));
     return `${num(len)} characters · ${plural(parts, 'credit')} each`;
@@ -1975,8 +1975,8 @@
         <s-box padding="base" background="subdued" borderRadius="base">
           <s-stack gap="small-200">
             <s-text color="subdued">Preview with sample details${t.channel === 'sms' ? ` · <span id="tpl-cost-${t.key}"></span>` : ''}</s-text>
-            ${t.channel === 'email' ? `<s-text type="strong" id="tpl-prev-subject-${t.key}"></s-text>` : ''}
-            <div class="prewrap" id="tpl-prev-${t.key}"></div>
+            ${t.channel === 'email' ? `<s-text type="strong" id="tpl-prev-subject-${t.key}"></s-text>
+            <iframe class="email-preview" id="tpl-prev-${t.key}" sandbox="allow-popups allow-popups-to-escape-sandbox" title="Email preview" loading="lazy"></iframe>` : `<div class="prewrap" id="tpl-prev-${t.key}"></div>`}
           </s-stack>
         </s-box>
       </s-stack>
@@ -1988,7 +1988,9 @@
         <s-banner tone="info" heading="How templates work">
           Type <s-text type="strong">{{first_name}}</s-text>-style placeholders to fill in each customer’s details.
           Text inside <s-text type="strong">[[ ]]</s-text> is left out when a placeholder in it is empty.
-          In emails, a blank line starts a new paragraph and <s-text type="strong">**text**</s-text> is bold.
+          In emails, a blank line starts a new paragraph, <s-text type="strong">**text**</s-text> is bold,
+          two or more <s-text type="strong">Label: value</s-text> lines together become a details box,
+          and <s-text type="strong">[Button text](https://…)</s-text> on its own line is a button.
           Staff can still adjust the wording for one customer in the approve/reject dialog.
         </s-banner>
         <s-stack direction="inline" gap="small-200" id="tpl-tabs">
@@ -2004,11 +2006,28 @@
       <s-button slot="secondary-actions" commandFor="tpl-reset-modal" command="--hide">Cancel</s-button>
     </s-modal>`;
 
+    // Email previews are the real email from the server (debounced; the
+    // newest request wins), drawn in a sandboxed frame.
+    const previewTimers = {}, previewSeq = {};
+    const loadEmailPreview = (t) => {
+      clearTimeout(previewTimers[t.key]);
+      previewTimers[t.key] = setTimeout(async () => {
+        const seq = (previewSeq[t.key] = (previewSeq[t.key] || 0) + 1);
+        try {
+          const r = await api('/api/templates/preview', { method: 'POST', body: {
+            key: t.key, subject: byId(`tpl-subject-${t.key}`).value, body: byId(`tpl-body-${t.key}`).value, vars: SAMPLE_VARS,
+          } });
+          const frame = byId(`tpl-prev-${t.key}`);
+          if (seq !== previewSeq[t.key] || !frame) return;
+          byId(`tpl-prev-subject-${t.key}`).textContent = r.subject;
+          frame.srcdoc = r.html.replace('<head>', '<head><base target="_blank">');
+        } catch { /* keep the last preview */ }
+      }, 350);
+    };
     const refresh = (t) => {
       const body = byId(`tpl-body-${t.key}`).value;
       if (t.channel === 'email') {
-        byId(`tpl-prev-subject-${t.key}`).textContent = fillTpl(byId(`tpl-subject-${t.key}`).value, SAMPLE_VARS);
-        byId(`tpl-prev-${t.key}`).innerHTML = previewEmail(body);
+        loadEmailPreview(t);
       } else {
         const text = smsClean(fillTpl(body, SAMPLE_VARS).replace(/\s+/g, ' '));
         byId(`tpl-prev-${t.key}`).textContent = text;
