@@ -233,7 +233,7 @@ module.exports = function register(app) {
         "Unsubscribe",
         `Stop receiving announcement emails at <strong>${escapeHtml(email)}</strong>? You'll still get emails about your own applications and requests.`,
         `<form method="POST" action="${escapeHtml(action)}">
-           <button type="submit" style="background: #BB3A45; color: #fff; border: 0; border-radius: 6px; padding: 10px 18px; font-size: 14px; cursor: pointer;">Unsubscribe</button>
+           <button type="submit" style="background: #BB3A45; color: #fff; border: 0; border-radius: 10px; padding: 12px 22px; font-family: inherit; font-size: 15px; font-weight: 600; cursor: pointer;">Unsubscribe</button>
          </form>`,
       ),
     );
