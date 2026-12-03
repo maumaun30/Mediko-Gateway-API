@@ -4,8 +4,9 @@ const { TESTING_MODE } = require("../lib/config");
 const { db, queryAsync } = require("../lib/db");
 const { submitLimiter } = require("../lib/limits");
 const { log } = require("../lib/log");
-const { sendApplicationEmails, sendContactEmails, sendReturnEmails } = require("../lib/notifications");
-const { optimizeImage, returnsUpload, upload } = require("../lib/uploads");
+const { sendContactEmails } = require("../lib/notifications");
+const { finishApplication, finishReturn } = require("../lib/requests");
+const { returnsUpload, upload } = require("../lib/uploads");
 const path = require("path");
 
 module.exports = function register(app) {
@@ -143,48 +144,19 @@ module.exports = function register(app) {
               id: result.insertId,
             });
 
-            // Send emails (originals attached), then optimize on disk and update
-            // the row's path. Email goes out before originals are deleted.
-            (async () => {
-              await sendApplicationEmails(
-                {
-                  full_name,
-                  email_address,
-                  id_number,
-                  birthday,
-                  contact_number,
-                  insertId: result.insertId,
-                },
-                req.files,
-                metadata,
-              );
-
-              const finalPaths = [];
-              for (const f of req.files) {
-                try {
-                  finalPaths.push(await optimizeImage(f.path));
-                } catch (err) {
-                  log("error", "apply_optimize_failed", {
-                    appId: result.insertId,
-                    file: f.path,
-                    message: err.message,
-                  });
-                  finalPaths.push(f.path);
-                }
-              }
-
-              try {
-                await queryAsync(
-                  "UPDATE applications SET id_photo_path = ? WHERE id = ?",
-                  [finalPaths.join(","), result.insertId],
-                );
-              } catch (err) {
-                log("error", "apply_path_update_failed", {
-                  appId: result.insertId,
-                  message: err.message,
-                });
-              }
-            })();
+            // Emails go out with the originals first, then the photos shrink on disk.
+            finishApplication(
+              {
+                full_name,
+                email_address,
+                id_number,
+                birthday,
+                contact_number,
+                insertId: result.insertId,
+              },
+              req.files,
+              metadata,
+            );
           },
         );
       });
@@ -399,47 +371,19 @@ module.exports = function register(app) {
           id: result.insertId,
         });
 
-        (async () => {
-          await sendReturnEmails(
-            {
-              id: result.insertId,
-              full_name,
-              email_address,
-              contact_number,
-              order_number,
-              items_to_return,
-              reason,
-            },
-            req.files,
-            metadata,
-          );
-
-          const finalPaths = [];
-          for (const f of req.files) {
-            try {
-              finalPaths.push(await optimizeImage(f.path));
-            } catch (err) {
-              log("error", "return_optimize_failed", {
-                returnId: result.insertId,
-                file: f.path,
-                message: err.message,
-              });
-              finalPaths.push(f.path);
-            }
-          }
-
-          try {
-            await queryAsync(
-              "UPDATE return_requests SET image_paths = ? WHERE id = ?",
-              [finalPaths.join(","), result.insertId],
-            );
-          } catch (err) {
-            log("error", "return_path_update_failed", {
-              returnId: result.insertId,
-              message: err.message,
-            });
-          }
-        })();
+        finishReturn(
+          {
+            id: result.insertId,
+            full_name,
+            email_address,
+            contact_number,
+            order_number,
+            items_to_return,
+            reason,
+          },
+          req.files,
+          metadata,
+        );
       } catch (err) {
         log("error", "return_insert_failed", {
           message: err.message,
