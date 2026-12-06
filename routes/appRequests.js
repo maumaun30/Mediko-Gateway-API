@@ -1,5 +1,6 @@
 // Requests from signed-in customers in the Mediko app: Senior/PWD discount
-// applications, return requests, their status, and deleting the account.
+// applications, return requests and their status. Account deletion requests
+// are in routes/accountDeletion.js.
 // The customer is proven by their Customer Account API token (as for app
 // reviews and chat), so the website forms' bot checks (time trap, honeypot)
 // don't apply; requests still land in the same tables, inbox, emails and
@@ -8,7 +9,7 @@ const fs = require("fs");
 const { tokenFrom, customerFromToken } = require("../lib/customerAccount");
 const { numericCustomerId } = require("../lib/chatTicket");
 const { queryAsync } = require("../lib/db");
-const { appRequestLimiter, reviewLimiter } = require("../lib/limits");
+const { appRequestLimiter } = require("../lib/limits");
 const { log } = require("../lib/log");
 const { orderNameQuery, pickOrder } = require("../lib/orders");
 const { customerRequests, finishApplication, finishReturn, itemsText, orderNumberOnly } = require("../lib/requests");
@@ -227,39 +228,4 @@ module.exports = function register(app) {
     },
   );
 
-  // Account deletion (App Store / Google Play rule): asks Shopify to erase the
-  // customer's data (needs write_customer_data_erasure) and removes what the
-  // gateway links to the account. Orders and Senior/PWD discount records stay
-  // as the law requires (see the privacy policy).
-  app.post("/api/app/account/delete", reviewLimiter, requireCustomer, async (req, res) => {
-    const id = req.customer.numericId;
-    try {
-      const data = await shopifyGraphQL(
-        `mutation EraseCustomer($id: ID!) {
-           customerRequestDataErasure(customerId: $id) { customerId userErrors { field message code } }
-         }`,
-        { id: `gid://shopify/Customer/${id}` },
-      );
-      const errors = data?.customerRequestDataErasure?.userErrors || [];
-      if (errors.length) {
-        log("error", "account_erasure_refused", { codes: errors.map((e) => e.code).join(",") });
-        return res.status(500).json({ error: "Couldn't delete your account. Please contact us." });
-      }
-    } catch (err) {
-      log("error", "account_erasure_failed", { message: err.message });
-      return res.status(500).json({ error: "Couldn't delete your account. Please try again." });
-    }
-    const gid = `gid://shopify/Customer/${id}`;
-    const cleanup = [
-      ["DELETE FROM push_devices WHERE customer_id = ?", [id]],
-      ["DELETE FROM push_log WHERE customer_id = ?", [id]],
-      ["DELETE FROM customer_carts WHERE customer_id = ?", [id]],
-      ["DELETE FROM app_review_submissions WHERE customer_id IN (?, ?)", [id, gid]],
-    ];
-    for (const [sql, params] of cleanup) {
-      try { await queryAsync(sql, params); } catch (err) { log("error", "account_cleanup_failed", { message: err.message }); }
-    }
-    log("info", "account_deletion_requested", { source: "app" });
-    res.json({ ok: true });
-  });
 };

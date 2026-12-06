@@ -343,6 +343,8 @@
     [/^\/requests\/messages\/(\d+)$/, viewMessage],
     [/^\/requests\/returns$/, () => viewInbox('returns')],
     [/^\/requests\/returns\/(\d+)$/, viewReturn],
+    [/^\/requests\/account-deletion$/, viewDeletions],
+    [/^\/requests\/account-deletion\/(\d+)$/, viewDeletion],
     [/^\/marketing$/, () => viewBlastList('email')],
     [/^\/marketing\/(email|sms)$/, viewBlastList],
     [/^\/marketing\/(email|sms)\/new$/, viewBlastCreate],
@@ -369,6 +371,7 @@
       { label: 'Senior/PWD', path: '/requests/senior-pwd', match: /^\/requests(\/senior-pwd(\/.*)?)?$/, count: 'applications' },
       { label: 'Returns', path: '/requests/returns', match: /^\/requests\/returns/, count: 'returns' },
       { label: 'Messages', path: '/requests/messages', match: /^\/requests\/messages/, count: 'contact' },
+      { label: 'Account deletion', path: '/requests/account-deletion', match: /^\/requests\/account-deletion/, count: 'deletions' },
     ],
     marketing: [
       { label: 'Email blasts', path: '/marketing/email', match: /^\/marketing(\/email(\/.*)?)?$/ },
@@ -596,7 +599,7 @@
             <s-button variant="tertiary" id="dismiss-guide">Dismiss</s-button>
           </s-stack></s-section>`;
 
-    const pendingRequests = Number(c.applications.pending || 0) + Number(c.contact.pending || 0) + Number(c.returns.pending || 0);
+    const pendingRequests = Number(c.applications.pending || 0) + Number(c.contact.pending || 0) + Number(c.returns.pending || 0) + Number(c.deletions?.pending || 0);
     $app.innerHTML = `<s-page heading="Home"><s-stack gap="base">
       ${pageTitle('Home')}
       <nav class="home-shortcuts" aria-label="Go to">
@@ -1198,6 +1201,96 @@
   }
 
   // ── Application detail ─────────────────────────────────────────────────────
+  // ── Account deletion requests (app + website form). Staff decide; nothing is
+  // erased automatically. Approving asks Shopify to erase the customer.
+  async function viewDeletions() {
+    const status = qs().get('status') || 'pending';
+    const list = await api(`/api/account-deletions${status === 'all' ? '' : `?status=${status}`}`);
+    const filters = ['pending', 'approved', 'rejected', 'cancelled', 'all'].map((st) =>
+      `<s-button variant="${st === status ? 'primary' : 'secondary'}" href="${BASE}/requests/account-deletion?status=${st}">${esc(cap(st))}</s-button>`).join('');
+    const rows = list.data.map((r) => `<s-table-row clickDelegate="del-link-${r.id}">
+        <s-table-cell><s-stack gap="none">
+          <s-link id="del-link-${r.id}" href="${BASE}/requests/account-deletion/${r.id}">${esc(r.full_name || r.email_address)}</s-link>
+          <s-text color="subdued"><span class="cell-one">${esc(r.email_address)}</span></s-text>
+        </s-stack></s-table-cell>
+        <s-table-cell>${r.source === 'web' ? '<s-badge>Website form</s-badge>' : '<s-badge tone="info">App</s-badge>'}</s-table-cell>
+        <s-table-cell>${r.open_orders ? `<s-badge tone="warning">${num(r.open_orders)} open order${r.open_orders === 1 ? '' : 's'}</s-badge>` : '<s-text color="subdued">None</s-text>'}</s-table-cell>
+        <s-table-cell>${dateCell(r.created_at)}</s-table-cell>
+        <s-table-cell>${badge(r.status)}</s-table-cell>
+      </s-table-row>`).join('');
+    $app.innerHTML = `<s-page heading="Account deletion"><s-stack gap="base">
+      ${pageTitle('Account deletion')}
+      <s-banner tone="info">Customers ask to delete their account from the app or the <s-link href="${location.origin}/account-deletion" target="_blank">website form</s-link>. Nothing is erased until you approve. Approving asks Shopify to erase the customer (Shopify waits 5 days, and it can still be cancelled in Shopify admin › Customers until then).</s-banner>
+      <s-stack direction="inline" gap="small-200">${filters}</s-stack>
+      <s-section padding="none">${list.data.length ? `<s-table><s-table-header-row>
+        <s-table-header>Customer</s-table-header><s-table-header>From</s-table-header><s-table-header>Open orders</s-table-header>
+        <s-table-header>Requested</s-table-header><s-table-header>Status</s-table-header>
+      </s-table-header-row><s-table-body>${rows}</s-table-body></s-table>` : `<s-box padding="base"><s-text color="subdued">No ${status === 'all' ? '' : `${esc(status)} `}requests.</s-text></s-box>`}</s-section>
+    </s-stack></s-page>`;
+  }
+
+  async function viewDeletion(id) {
+    const r = await api(`/api/account-deletions/${id}`);
+    const pending = r.status === 'pending';
+    const openNames = r.open_order_names ? r.open_order_names.split(',').map((x) => x.trim()).filter(Boolean) : [];
+    $app.innerHTML = `<s-page heading="${esc(r.full_name || r.email_address)}">
+      <s-link slot="breadcrumb-actions" href="${BASE}/requests/account-deletion">Account deletion</s-link>
+      ${badge(r.status, 'accessory')}
+      ${pending ? `<s-button slot="primary-action" variant="primary" tone="critical" commandFor="del-approve-modal" command="--show">Approve and erase</s-button>
+        <s-button slot="secondary-actions" commandFor="del-reject-modal" command="--show">Reject</s-button>` : ''}
+      <s-stack gap="base">
+      ${pageTitle(esc(r.full_name || r.email_address), badge(r.status))}
+      ${openNames.length && pending ? `<s-banner tone="warning" heading="${openNames.length} order${openNames.length === 1 ? ' is' : 's are'} still in progress">${esc(openNames.join(', '))}. Consider finishing ${openNames.length === 1 ? 'it' : 'them'} first, or reject with a reason and ask the customer to request again later.</s-banner>` : ''}
+      ${r.source === 'web' && !r.customer_id && pending ? '<s-banner tone="info" heading="Sent from the website form">No Shopify account was found for this email when it was sent. Approving checks again; if there is still none, nothing is erased and the request is just closed.</s-banner>' : ''}
+      ${r.status === 'rejected' && r.rejection_reason ? `<s-banner tone="critical" heading="Rejected">${esc(r.rejection_reason)}</s-banner>` : ''}
+      <s-section heading="Request">
+        <s-stack gap="small-200">
+          <s-text>Reason: ${r.reason ? `<span class="prewrap">${esc(r.reason)}</span>` : '<s-text color="subdued">None given</s-text>'}</s-text>
+          <s-text color="subdued">Requested ${esc(fmtDate(r.created_at))} · ${r.source === 'web' ? 'Website form (not signed in)' : 'Mediko app (signed in)'}</s-text>
+          ${r.decided_at ? `<s-text color="subdued">${esc(cap(r.status))} ${esc(fmtDate(r.decided_at))}${r.decided_by ? ` by ${esc(r.decided_by)}` : ''}</s-text>` : ''}
+        </s-stack>
+      </s-section>
+      </s-stack>
+      <s-section slot="aside" heading="Customer">
+        <s-stack gap="small-200">
+          <s-text>${esc(r.full_name || '')}</s-text>
+          <s-link href="mailto:${esc(r.email_address)}">${esc(r.email_address)}</s-link>
+          ${r.customer_id ? `<s-link href="shopify://admin/customers/${esc(r.customer_id)}" target="_top">Open in Shopify</s-link>` : ''}
+        </s-stack>
+      </s-section>
+    </s-page>
+    <s-modal id="del-approve-modal" heading="Erase this customer’s account?">
+      <s-paragraph>Shopify will erase ${esc(r.email_address)}’s personal details (profile, addresses) after 5 days; it can still be cancelled in Shopify admin until then. The app’s saved cart, push devices and review records are removed now. Orders stay, as the law requires. The customer is emailed.</s-paragraph>
+      <s-button slot="primary-action" variant="primary" tone="critical" id="del-approve">Approve and erase</s-button>
+      <s-button slot="secondary-actions" commandFor="del-approve-modal" command="--hide">Cancel</s-button>
+    </s-modal>
+    <s-modal id="del-reject-modal" heading="Reject this request?">
+      <s-stack gap="base">
+        <s-paragraph>The customer gets an email with your reason and can send a new request later.</s-paragraph>
+        <s-text-area id="del-reason" label="Reason (sent to the customer)" rows="3" maxLength="2000" value="${openNames.length ? 'You still have an order in progress. Once it is delivered, please send your request again.' : ''}"></s-text-area>
+      </s-stack>
+      <s-button slot="primary-action" variant="primary" id="del-reject">Reject</s-button>
+      <s-button slot="secondary-actions" commandFor="del-reject-modal" command="--hide">Cancel</s-button>
+    </s-modal>`;
+    on('del-approve', 'click', async (e) => {
+      const btn = e.currentTarget; btn.loading = true;
+      try {
+        const out = await api(`/api/account-deletions/${id}/approve`, { method: 'POST' });
+        hideModal('del-approve-modal');
+        toast(out.erased ? 'Erasure requested in Shopify' : 'Closed: no Shopify account for this email');
+        viewDeletion(id);
+      } catch (err) { toast(err.message, true); } finally { btn.loading = false; }
+    });
+    on('del-reject', 'click', async (e) => {
+      const f = byId('del-reason'); f.error = '';
+      const btn = e.currentTarget; btn.loading = true;
+      try {
+        await api(`/api/account-deletions/${id}/reject`, { method: 'POST', body: { reason: f.value } });
+        hideModal('del-reject-modal'); toast('Request rejected; customer emailed'); viewDeletion(id);
+      } catch (err) { if (err.status === 400) f.error = err.message; else toast(err.message, true); } finally { btn.loading = false; }
+    });
+  }
+
   async function viewApplication(id) {
     const [a, smsStatus] = await Promise.all([api(`/api/submissions/${id}`), api('/api/sms/settings').catch(() => null)]);
     const smsReady = Boolean(smsStatus?.apiKeySet);
