@@ -350,6 +350,7 @@
     [/^\/marketing\/(email|sms)\/new$/, viewBlastCreate],
     [/^\/marketing\/(email|sms)\/(\d+)$/, viewBlastDetail],
     [/^\/marketing\/push$/, viewPush],
+    [/^\/marketing\/app-popup$/, () => viewMobileApp('popup')],
     [/^\/settings$/, viewSettings],
     [/^\/settings\/shipping-sms$/, viewShippingSms],
     [/^\/settings\/templates$/, viewTemplates],
@@ -377,6 +378,7 @@
       { label: 'Email blasts', path: '/marketing/email', match: /^\/marketing(\/email(\/.*)?)?$/ },
       { label: 'SMS blasts', path: '/marketing/sms', match: /^\/marketing\/sms/ },
       { label: 'Push notifications', path: '/marketing/push', match: /^\/marketing\/push/ },
+      { label: 'App popup', path: '/marketing/app-popup', match: /^\/marketing\/app-popup/ },
     ],
     settings: [
       { label: 'General', path: '/settings', match: /^\/settings$/ },
@@ -605,7 +607,7 @@
       <nav class="home-shortcuts" aria-label="Go to">
         ${shortcut('chat', 'Chats', 'Reply to customers', '/chats', '<span class="shortcut-count" id="home-chat-count"></span>')}
         ${shortcut('clipboard-checklist', 'Requests', 'Senior/PWD, returns, messages', '/requests', pendingRequests ? `<span class="shortcut-count">${num(pendingRequests)}</span>` : '')}
-        ${shortcut('megaphone', 'Marketing', 'Email and SMS blasts', '/marketing')}
+        ${shortcut('megaphone', 'Marketing', 'Blasts, push and app popup', '/marketing')}
         ${shortcut('settings', 'Settings', 'Shipping SMS, templates, app', '/settings')}
       </nav>
       ${banners.join('')}
@@ -2263,7 +2265,10 @@
   const BANNER_STATE_TONES = { live: 'success', scheduled: 'info', ended: 'neutral', hidden: 'neutral' };
   const LINK_LABELS = { none: 'No link', collection: 'Collection', product: 'Product', url: 'Web page' };
 
-  async function viewMobileApp() {
+  // Settings › Mobile app (banners, social links, collections), or with
+  // mode 'popup' the Marketing › App popup page. Both share the link picker.
+  async function viewMobileApp(mode = 'content') {
+    const reload = () => viewMobileApp(mode);
     const data = await api('/api/mobile-app');
     let collections = null; // [{ handle, title, products }] once loaded
     let collectionsError = '';
@@ -2331,26 +2336,36 @@
     };
 
     const render = () => {
+      if (mode === 'popup') {
+        $app.innerHTML = `<s-page heading="App popup">
+          <s-stack gap="large">
+            ${pageTitle('App popup')}
+            <s-banner tone="info">Shown in the Mediko app when it opens, within about 5 minutes of a change. Nothing changes on the website.</s-banner>
+            ${block('Popup when the app opens', 'A promo shown once each time the app opens. Customers can close it or tick “Don’t show again today”. A portrait or square image works best (e.g. 1080 × 1350 px). One popup at a time.', popupSection())}
+          </s-stack>
+          ${popupModal()}
+          <s-modal id="popup-delete-modal" heading="Delete the popup?">
+            <s-paragraph>The image is deleted and the app stops showing a popup.</s-paragraph>
+            <s-button slot="primary-action" variant="primary" tone="critical" id="popup-delete-confirm">Delete</s-button>
+            <s-button slot="secondary-actions" commandFor="popup-delete-modal" command="--hide">Cancel</s-button>
+          </s-modal>
+        </s-page>`;
+        wire();
+        return;
+      }
       $app.innerHTML = `<s-page heading="Mobile app">
         <s-stack gap="large">
           ${pageTitle('Mobile app')}
-          <s-banner tone="info">What you change here shows in the Mediko app within about 5 minutes. Nothing changes on the website.</s-banner>
+          <s-banner tone="info">What you change here shows in the Mediko app within about 5 minutes. Nothing changes on the website. The popup shown when the app opens is under Marketing › App popup.</s-banner>
           ${block('Home banners', `Shown at the top of the app’s Home screen, in this order. Use the website banner image (1200 × 393 px works best). JPEG, PNG or WebP, up to 5 MB. Up to ${data.maxBanners} banners.`,
             `<s-stack gap="base">${bannerRows()}
               <s-stack direction="inline"><s-button id="add-banner" ${data.banners.length >= data.maxBanners ? 'disabled' : ''}>Add banner</s-button></s-stack>
             </s-stack>`)}
-          ${block('Popup when the app opens', 'A promo shown once each time the app opens. Customers can close it or tick “Don’t show again today”. A portrait or square image works best (e.g. 1080 × 1350 px). One popup at a time.', popupSection())}
           ${block('Social links', 'Shown at the bottom of the app’s Account tab. Leave a field empty to hide that network. Until you save here, the app shows its built-in links.', socialSection())}
           ${block('Shop page collections', 'Collections listed on the app’s Shop tab, in this order. Leave empty to show every collection.', listEditor('shopCollections'))}
           ${block('Home shortcuts', 'The collection buttons under the banner on the app’s Home screen, in this order. Leave empty to show every collection.', listEditor('homeCollections'))}
         </s-stack>
         ${bannerModal()}
-        ${popupModal()}
-        <s-modal id="popup-delete-modal" heading="Delete the popup?">
-          <s-paragraph>The image is deleted and the app stops showing a popup.</s-paragraph>
-          <s-button slot="primary-action" variant="primary" tone="critical" id="popup-delete-confirm">Delete</s-button>
-          <s-button slot="secondary-actions" commandFor="popup-delete-modal" command="--hide">Cancel</s-button>
-        </s-modal>
         <s-modal id="banner-delete-modal" heading="Delete this banner?">
           <s-paragraph>The image is deleted and the banner disappears from the app.</s-paragraph>
           <s-button slot="primary-action" variant="primary" tone="critical" id="banner-delete-confirm">Delete</s-button>
@@ -2471,7 +2486,7 @@
         }
         hideModal('popup-modal');
         toast('Popup saved');
-        viewMobileApp();
+        reload();
       } catch (err) {
         toast(`Couldn’t save: ${err.message}`, true);
       } finally { btn.loading = false; }
@@ -2564,7 +2579,7 @@
         }
         hideModal('banner-modal');
         toast(editing ? 'Banner saved' : 'Banner added');
-        viewMobileApp();
+        reload();
       } catch (err) {
         toast(`Couldn’t save: ${err.message}`, true);
       } finally { btn.loading = false; }
@@ -2591,7 +2606,7 @@
           await api('/api/mobile-app/popup', { method: 'DELETE' });
           hideModal('popup-delete-modal');
           toast('Popup deleted');
-          viewMobileApp();
+          reload();
         } catch (err) { toast(`Couldn’t delete: ${err.message}`, true); } finally { loading(false); }
       });
       on('social-save', 'click', async (e) => {
@@ -2622,7 +2637,7 @@
           await api(`/api/mobile-app/banners/${deleting}`, { method: 'DELETE' });
           hideModal('banner-delete-modal');
           toast('Banner deleted');
-          viewMobileApp();
+          reload();
         } catch (err) { toast(`Couldn’t delete: ${err.message}`, true); } finally { loading(false); }
       });
       onAll('[data-move]', 'click', async (e) => {
@@ -2632,7 +2647,7 @@
         loading(true);
         try {
           await api('/api/mobile-app/banners/order', { method: 'PUT', body: { ids } });
-          viewMobileApp();
+          reload();
         } catch (err) { toast(`Couldn’t reorder: ${err.message}`, true); } finally { loading(false); }
       });
       // Collection lists change locally until Save.
