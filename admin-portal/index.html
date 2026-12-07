@@ -355,6 +355,7 @@
     [/^\/settings\/shipping-sms$/, viewShippingSms],
     [/^\/settings\/templates$/, viewTemplates],
     [/^\/settings\/mobile-app$/, viewMobileApp],
+    [/^\/settings\/article-matching$/, viewArticleMatcher],
   ];
 
   // Old addresses (bookmarks, admin email links) → their new place.
@@ -385,6 +386,7 @@
       { label: 'Shipping SMS', path: '/settings/shipping-sms', match: /^\/settings\/shipping-sms/ },
       { label: 'Templates', path: '/settings/templates', match: /^\/settings\/templates/ },
       { label: 'Mobile app', path: '/settings/mobile-app', match: /^\/settings\/mobile-app/ },
+      { label: 'Article matching', path: '/settings/article-matching', match: /^\/settings\/article-matching/ },
     ],
   };
 
@@ -2267,6 +2269,78 @@
 
   // Settings › Mobile app (banners, social links, collections), or with
   // mode 'popup' the Marketing › App popup page. Both share the link picker.
+  async function viewArticleMatcher() {
+    const d = await api('/api/article-matcher');
+    const c = d.counts;
+    const usd = (n) => `$${Number(n || 0).toFixed(2)}`;
+    const stat = (label, value, hint) => `<s-section><s-stack gap="small-200"><s-text color="subdued">${esc(label)}</s-text><s-heading>${esc(value)}</s-heading>${hint ? `<s-text color="subdued">${esc(hint)}</s-text>` : ''}</s-stack></s-section>`;
+    const r = d.run.running ? d.run : d.lastRun;
+    const runText = !r ? 'Not run yet.'
+      : d.run.running ? `Matching… ${num(r.done + r.failed)} of ${num(r.total)} done${r.failed ? ` (${num(r.failed)} failed)` : ''}.`
+      : `Last run ${fmtDate(r.finishedAt)} by ${esc(r.by || '—')}: ${num(r.done)} matched${r.failed ? `, ${num(r.failed)} failed` : ''}${r.error ? `. Stopped: ${esc(r.error)}` : ''}.`;
+    const todo = c.pending + c.failed;
+    $app.innerHTML = `<s-page heading="Article matching">
+      ${d.run.running
+        ? '<s-button slot="primary-action" tone="critical" id="am-stop">Stop</s-button>'
+        : `<s-button slot="primary-action" variant="primary" commandFor="am-run-modal" command="--show" ${!d.configured || !todo ? 'disabled' : ''}>Match now</s-button>`}
+      <s-button slot="secondary-actions" id="am-sync" ${!d.configured || d.run.running ? 'disabled' : ''}>Check mediko.ph for changes</s-button>
+      <s-stack gap="base">
+      ${pageTitle('Article matching')}
+      ${d.configured ? '' : '<s-banner tone="warning">Not set up on the server: WP_MATCHER_USER, WP_MATCHER_PASSWORD and ANTHROPIC_API_KEY must be in the gateway .env.</s-banner>'}
+      <s-banner tone="info">Claude reads each mediko.ph article (blog posts, Sakit, Sintomas, Lunas, Gamot, Nutrisyon, Procedure) and picks up to 4 store products that fit it. The app shows them under the article, and the article under the product. Articles set to <b>Matched by: Staff</b> in WordPress are never changed. Edited articles are matched again.</s-banner>
+      <s-grid gap="base" gridTemplateColumns="repeat(auto-fit, minmax(11rem, 1fr))">
+        ${stat('Articles', num(c.total), d.lastSync ? `Checked ${fmtDate(d.lastSync)}` : 'Not checked yet')}
+        ${stat('Matched', num(c.matched + c.manual), `${num(c.withProducts)} with products · ${num(c.manual)} by staff`)}
+        ${stat('To match', num(todo), c.failed ? `${num(c.failed)} failed before` : `About ${usd(d.estimateUsd)}`)}
+        ${stat('Spent so far', usd(d.spentUsd), `About ${usd(d.perArticleUsd)} per article`)}
+      </s-grid>
+      <s-section heading="Status">
+        <s-stack gap="base">
+          <s-paragraph>${runText}</s-paragraph>
+          <s-checkbox id="am-auto" label="Match new and edited articles every day" details="Up to ${num(d.dailyLimit)} articles a day (about ${usd(d.perArticleUsd * d.dailyLimit)} at most)." ${d.auto ? 'checked' : ''} ${d.configured ? '' : 'disabled'}></s-checkbox>
+          <s-text color="subdued">Model: ${esc(d.model)}</s-text>
+        </s-stack>
+      </s-section>
+      ${d.recentFailures.length ? `<s-section heading="Recent failures"><s-stack gap="small-200">${d.recentFailures.map((f) => `<s-text>${esc(f.title || `#${f.wp_id}`)} <s-text color="subdued">· ${esc(f.error || '')}</s-text></s-text>`).join('')}</s-stack></s-section>` : ''}
+    </s-stack></s-page>
+    <s-modal id="am-run-modal" heading="Match articles">
+      <s-stack gap="base">
+        <s-select id="am-limit" label="How many">
+          <s-option value="10">10 articles, to check the results first (about ${usd(d.perArticleUsd * Math.min(10, todo))})</s-option>
+          <s-option value="100">100 articles (about ${usd(d.perArticleUsd * Math.min(100, todo))})</s-option>
+          <s-option value="all">All ${num(todo)} (about ${usd(d.estimateUsd)})</s-option>
+        </s-select>
+        <s-paragraph color="subdued">Runs in the background, one article at a time. You can leave this page; Stop ends it after the current article. Costs are estimates billed to the Anthropic account.</s-paragraph>
+      </s-stack>
+      <s-button slot="primary-action" variant="primary" id="am-run">Start</s-button>
+      <s-button slot="secondary-actions" commandFor="am-run-modal" command="--hide">Cancel</s-button>
+    </s-modal>`;
+    const again = () => { if (location.pathname.endsWith('/settings/article-matching')) viewArticleMatcher(); };
+    if (d.run.running) setTimeout(again, 5000);
+    on('am-run', 'click', async (e) => {
+      const btn = e.currentTarget; btn.loading = true;
+      const v = byId('am-limit').value || '10';
+      try {
+        await api('/api/article-matcher/run', { method: 'POST', body: v === 'all' ? {} : { limit: Number(v) } });
+        hideModal('am-run-modal'); toast('Matching started'); setTimeout(again, 1500);
+      } catch (err) { toast(err.message, true); } finally { btn.loading = false; }
+    });
+    on('am-stop', 'click', async () => { await api('/api/article-matcher/stop', { method: 'POST' }); toast('Stopping after the current article'); setTimeout(again, 1500); });
+    on('am-sync', 'click', async (e) => {
+      const btn = e.currentTarget; btn.loading = true;
+      try {
+        const r = await api('/api/article-matcher/sync', { method: 'POST' });
+        toast(`${num(r.seen)} articles · ${num(r.added)} new · ${num(r.changed)} changed`); again();
+      } catch (err) { toast(err.message, true); } finally { btn.loading = false; }
+    });
+    on('am-auto', 'change', async (e) => {
+      try {
+        const res = await api('/api/article-matcher/auto', { method: 'PUT', body: { on: e.currentTarget.checked } });
+        toast(res.auto ? 'Daily matching on' : 'Daily matching off');
+      } catch (err) { toast(err.message, true); }
+    });
+  }
+
   async function viewMobileApp(mode = 'content') {
     const reload = () => viewMobileApp(mode);
     const data = await api('/api/mobile-app');

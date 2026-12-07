@@ -33,6 +33,7 @@ const { handleFulfillmentEventWebhook } = require("./lib/pushEvents");
 const { ensureTrackingTable, startTrackingPoller } = require("./lib/tracking");
 const { ensureSmsBlastTables, ensureSmsTable, handleFulfillmentCreateWebhook } = require("./lib/sms");
 const { ensureTemplatesTable } = require("./lib/templates");
+const { ensureArticleMatchTable, startArticleMatcher } = require("./lib/articleMatcher");
 
 const app = express();
 app.set("trust proxy", 1);
@@ -181,6 +182,7 @@ db.getConnection((err, conn) => {
     ensureCartSyncTable();
     ensurePushTables();
     ensureTrackingTable().then(startTrackingPoller);
+    ensureArticleMatchTable().then(startArticleMatcher);
   }
 });
 
@@ -450,6 +452,7 @@ require("./routes/sms")(app);
 
 // ── Mobile app content (public /api/app/config + portal page) ─────────────────
 require("./routes/mobileApp")(app);
+require("./routes/articleMatcher")(app);
 require("./routes/appRequests")(app);
 require("./routes/accountDeletion")(app);
 
