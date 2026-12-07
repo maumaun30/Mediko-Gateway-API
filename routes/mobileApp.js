@@ -41,7 +41,7 @@ module.exports = function register(app) {
   // busy day doesn't hit the DB on every app launch.
   app.get("/api/app/config", async (req, res) => {
     try {
-      const [rows, config] = await Promise.all([m.listBanners(), m.readConfig()]);
+      const [rows, config, popupRow] = await Promise.all([m.listBanners(), m.readConfig(), m.getPopupRow()]);
       const base = m.publicBase(req);
       const today = m.manilaToday();
       const banners = rows
@@ -49,7 +49,15 @@ module.exports = function register(app) {
         .filter((b) => b.state === "live")
         .map(({ id, image, width, height, alt, link }) => ({ id, image, width, height, alt, link }));
       res.set("Cache-Control", "public, max-age=300");
-      res.json({ version: 1, banners, shopCollections: config.shopCollections, homeCollections: config.homeCollections });
+      res.json({
+        version: 1,
+        banners,
+        shopCollections: config.shopCollections,
+        homeCollections: config.homeCollections,
+        // null = not set in the portal: the app keeps its built-in links.
+        socialLinks: config.socialLinks,
+        popup: m.publicPopup(m.popupJson(popupRow, base, today)),
+      });
     } catch (err) {
       log("error", "app_config_failed", { message: err.message });
       res.status(500).json({ error: "Couldn't load app settings." });
@@ -284,10 +292,17 @@ module.exports = function register(app) {
   // ── Portal ──────────────────────────────────────────────────────────────────
   app.get("/api/mobile-app", requireAdmin, async (req, res) => {
     try {
-      const [rows, config] = await Promise.all([m.listBanners(), m.readConfig()]);
+      const [rows, config, popupRow] = await Promise.all([m.listBanners(), m.readConfig(), m.getPopupRow()]);
       const base = m.publicBase(req);
       const today = m.manilaToday();
-      res.json({ banners: rows.map((r) => m.bannerJson(r, base, today)), config, today, maxBanners: m.MAX_BANNERS });
+      res.json({
+        banners: rows.map((r) => m.bannerJson(r, base, today)),
+        popup: m.popupJson(popupRow, base, today),
+        config,
+        socialNetworks: m.SOCIAL_NETWORKS,
+        today,
+        maxBanners: m.MAX_BANNERS,
+      });
     } catch (err) {
       log("error", "mobile_app_load_failed", { message: err.message });
       res.status(500).json({ error: err.message });
@@ -392,6 +407,69 @@ module.exports = function register(app) {
   });
 
   // Body { shopCollections?: [handles], homeCollections?: [handles] }.
+  // ── Marketing popup (one at a time) ─────────────────────────────────────────
+  // POST creates it or replaces it with a new image; PATCH edits the fields.
+  app.post("/api/mobile-app/popup", requireAdmin, receiveImage, async (req, res) => {
+    if (!req.file) return res.status(400).json({ error: "Choose an image." });
+    const info = m.imageInfo(req.file.buffer);
+    if (!info || !info.width || !info.height) return res.status(400).json({ error: "Image must be a JPEG, PNG or WebP file." });
+    if (info.width < m.MIN_POPUP_WIDTH) return res.status(400).json({ error: `Image is ${info.width}px wide; use at least ${m.MIN_POPUP_WIDTH}px (1080px recommended).` });
+    const fields = m.validatePopupFields(req.body);
+    if (fields.error) return res.status(400).json({ error: fields.error });
+    const v = fields.value;
+    try {
+      const old = await m.getPopupRow();
+      const fileName = await m.saveBannerFile(req.file.buffer, info.ext);
+      const r = await queryAsync(
+        `INSERT INTO mobile_popups (file_name, width, height, alt, button_text, link_type, link_value, starts_on, ends_on, active, updated_by)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [fileName, info.width, info.height, v.alt, v.button_text, v.link_type, v.link_value, v.starts_on, v.ends_on, v.active, adminName(req)],
+      );
+      if (old) {
+        await queryAsync("DELETE FROM mobile_popups WHERE id <> ?", [r.insertId]);
+        await m.deleteBannerFile(old.file_name);
+      }
+      log("info", "mobile_popup_saved", { id: r.insertId, replaced: Boolean(old), by: adminName(req) });
+      res.json({ success: true, id: r.insertId });
+    } catch (err) {
+      log("error", "mobile_popup_save_failed", { message: err.message });
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.patch("/api/mobile-app/popup", requireAdmin, async (req, res) => {
+    const fields = m.validatePopupFields(req.body || {});
+    if (fields.error) return res.status(400).json({ error: fields.error });
+    const v = fields.value;
+    try {
+      const row = await m.getPopupRow();
+      if (!row) return res.status(404).json({ error: "There is no popup yet." });
+      await queryAsync(
+        `UPDATE mobile_popups SET alt = ?, button_text = ?, link_type = ?, link_value = ?, starts_on = ?, ends_on = ?, active = ?, updated_by = ? WHERE id = ?`,
+        [v.alt, v.button_text, v.link_type, v.link_value, v.starts_on, v.ends_on, v.active, adminName(req), row.id],
+      );
+      log("info", "mobile_popup_updated", { id: row.id, by: adminName(req) });
+      res.json({ success: true });
+    } catch (err) {
+      log("error", "mobile_popup_update_failed", { message: err.message });
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.delete("/api/mobile-app/popup", requireAdmin, async (req, res) => {
+    try {
+      const rows = await queryAsync("SELECT id, file_name FROM mobile_popups");
+      if (!rows.length) return res.status(404).json({ error: "There is no popup." });
+      await queryAsync("DELETE FROM mobile_popups");
+      for (const r of rows) await m.deleteBannerFile(r.file_name);
+      log("info", "mobile_popup_deleted", { by: adminName(req) });
+      res.json({ success: true });
+    } catch (err) {
+      log("error", "mobile_popup_delete_failed", { message: err.message });
+      res.status(500).json({ error: err.message });
+    }
+  });
+
   app.put("/api/mobile-app/config", requireAdmin, async (req, res) => {
     const body = req.body || {};
     const values = {};
@@ -400,6 +478,11 @@ module.exports = function register(app) {
       const r = m.validateHandles(body[field], label);
       if (r.error) return res.status(400).json({ error: r.error });
       values[field] = r.value;
+    }
+    if ("socialLinks" in body) {
+      const r = m.validateSocialLinks(body.socialLinks);
+      if (r.error) return res.status(400).json({ error: r.error });
+      values.socialLinks = r.value;
     }
     if (!Object.keys(values).length) return res.status(400).json({ error: "Nothing to save." });
     try {

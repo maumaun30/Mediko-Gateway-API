@@ -2339,10 +2339,18 @@
             `<s-stack gap="base">${bannerRows()}
               <s-stack direction="inline"><s-button id="add-banner" ${data.banners.length >= data.maxBanners ? 'disabled' : ''}>Add banner</s-button></s-stack>
             </s-stack>`)}
+          ${block('Popup when the app opens', 'A promo shown once each time the app opens. Customers can close it or tick “Don’t show again today”. A portrait or square image works best (e.g. 1080 × 1350 px). One popup at a time.', popupSection())}
+          ${block('Social links', 'Shown at the bottom of the app’s Account tab. Leave a field empty to hide that network. Until you save here, the app shows its built-in links.', socialSection())}
           ${block('Shop page collections', 'Collections listed on the app’s Shop tab, in this order. Leave empty to show every collection.', listEditor('shopCollections'))}
           ${block('Home shortcuts', 'The collection buttons under the banner on the app’s Home screen, in this order. Leave empty to show every collection.', listEditor('homeCollections'))}
         </s-stack>
         ${bannerModal()}
+        ${popupModal()}
+        <s-modal id="popup-delete-modal" heading="Delete the popup?">
+          <s-paragraph>The image is deleted and the app stops showing a popup.</s-paragraph>
+          <s-button slot="primary-action" variant="primary" tone="critical" id="popup-delete-confirm">Delete</s-button>
+          <s-button slot="secondary-actions" commandFor="popup-delete-modal" command="--hide">Cancel</s-button>
+        </s-modal>
         <s-modal id="banner-delete-modal" heading="Delete this banner?">
           <s-paragraph>The image is deleted and the banner disappears from the app.</s-paragraph>
           <s-button slot="primary-action" variant="primary" tone="critical" id="banner-delete-confirm">Delete</s-button>
@@ -2351,6 +2359,123 @@
       </s-page>`;
       wire();
     };
+
+    const NETWORK_LABELS = { facebook: 'Facebook', instagram: 'Instagram', tiktok: 'TikTok', youtube: 'YouTube', x: 'X (Twitter)' };
+
+    function popupSection() {
+      const p = data.popup;
+      if (!p) {
+        return `<s-stack gap="base">
+          <s-paragraph color="subdued">No popup. The app opens straight to Home.</s-paragraph>
+          <s-stack direction="inline"><s-button id="add-popup">Add popup</s-button></s-stack>
+        </s-stack>`;
+      }
+      return `<s-stack direction="inline" gap="base" alignItems="center" justifyContent="space-between">
+        <s-stack direction="inline" gap="base" alignItems="center">
+          <img class="app-banner-thumb" src="${esc(p.image)}" alt="">
+          <s-stack gap="none">
+            <s-text type="strong">${esc(p.alt || 'Popup')}</s-text>
+            <s-text color="subdued">${p.buttonText ? `Button “${esc(p.buttonText)}” · ` : ''}${esc(linkText(p))}</s-text>
+            <s-text color="subdued">${esc(dates(p))} · ${num(p.width)} × ${num(p.height)} px</s-text>
+          </s-stack>
+        </s-stack>
+        <s-stack direction="inline" gap="small-200" alignItems="center">
+          <s-badge tone="${BANNER_STATE_TONES[p.state] || 'neutral'}">${esc(cap(p.state))}</s-badge>
+          <s-button id="edit-popup">Edit</s-button>
+          <s-button tone="critical" id="delete-popup">Delete</s-button>
+        </s-stack>
+      </s-stack>`;
+    }
+
+    function socialSection() {
+      const saved = data.config.socialLinks; // null = never saved
+      const urlOf = (n) => (saved || []).find((l) => l.network === n)?.url || '';
+      return `<s-stack gap="base">
+        ${saved === null ? '<s-banner tone="info">Not saved yet: the app shows its built-in Facebook, Instagram, TikTok and YouTube links.</s-banner>' : ''}
+        ${data.socialNetworks.map((n) => `<s-url-field id="social-${n}" label="${esc(NETWORK_LABELS[n] || n)}" value="${esc(urlOf(n))}" placeholder="https://"></s-url-field>`).join('')}
+        <s-stack direction="inline"><s-button variant="primary" id="social-save">Save</s-button></s-stack>
+      </s-stack>`;
+    }
+
+    function popupModal() {
+      return `<s-modal id="popup-modal" heading="Popup">
+        <s-stack gap="base">
+          <s-stack gap="small-200">
+            <s-text type="strong">Image</s-text>
+            <input type="file" id="popup-file" accept="image/jpeg,image/png,image/webp">
+            <s-text color="subdued" id="popup-file-note">JPEG, PNG or WebP, at least 300 px wide, up to 5 MB.</s-text>
+            <img id="popup-preview" class="app-banner-preview" alt="" hidden>
+          </s-stack>
+          <s-text-field id="popup-alt" label="Description" details="Read aloud by screen readers, e.g. “Genacol 20% off this week”." maxLength="200"></s-text-field>
+          <s-text-field id="popup-button" label="Button text (optional)" details="E.g. “Shop now”. Leave empty for no button: the image itself opens the link." maxLength="30"></s-text-field>
+          <s-select id="popup-link-type" label="When tapped, open">
+            ${Object.entries(LINK_LABELS).map(([k, v]) => `<s-option value="${k}">${esc(v)}</s-option>`).join('')}
+          </s-select>
+          <div id="popup-link-value"></div>
+          <s-grid gap="base" gridTemplateColumns="1fr 1fr">
+            <s-date-field id="popup-start" label="Show from" details="Leave empty to start now."></s-date-field>
+            <s-date-field id="popup-end" label="Show until" details="Leave empty for no end."></s-date-field>
+          </s-grid>
+          <s-switch id="popup-active" label="Show in the app" checked></s-switch>
+        </s-stack>
+        <s-button slot="primary-action" variant="primary" id="popup-save">Save</s-button>
+        <s-button slot="secondary-actions" commandFor="popup-modal" command="--hide">Cancel</s-button>
+      </s-modal>`;
+    }
+
+    function openPopup() {
+      const p = data.popup;
+      byId('popup-modal').heading = p ? 'Edit popup' : 'Add popup';
+      byId('popup-file').value = '';
+      byId('popup-file-note').textContent = p ? 'Choose a new image only to replace the current one.' : 'JPEG, PNG or WebP, at least 300 px wide, up to 5 MB.';
+      const preview = byId('popup-preview');
+      preview.hidden = !p;
+      if (p) preview.src = p.image;
+      byId('popup-alt').value = p?.alt || '';
+      byId('popup-button').value = p?.buttonText || '';
+      byId('popup-link-type').value = p?.link?.type || 'none';
+      renderLinkValue(p?.link?.type || 'none', p?.link?.value || '', 'popup');
+      byId('popup-start').value = p?.starts_on || '';
+      byId('popup-end').value = p?.ends_on || '';
+      byId('popup-active').checked = p ? p.active : true;
+      showModal('popup-modal');
+    }
+
+    async function savePopup() {
+      const fields = {
+        alt: String(byId('popup-alt').value || '').trim(),
+        button_text: String(byId('popup-button').value || '').trim(),
+        link_type: byId('popup-link-type').value || 'none',
+        link_value: String(byId('popup-link')?.value || '').trim(),
+        starts_on: byId('popup-start').value || '',
+        ends_on: byId('popup-end').value || '',
+        active: Boolean(byId('popup-active').checked),
+      };
+      const file = byId('popup-file').files[0];
+      const btn = byId('popup-save');
+      btn.loading = true;
+      try {
+        if (file) {
+          const form = new FormData();
+          form.append('image', file);
+          Object.entries(fields).forEach(([k, v]) => form.append(k, String(v)));
+          // Plain fetch (multipart); App Bridge still adds the session token.
+          const res = await fetch('/api/mobile-app/popup', { method: 'POST', body: form });
+          const json = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(json.error || `Server error ${res.status}`);
+        } else if (data.popup) {
+          await api('/api/mobile-app/popup', { method: 'PATCH', body: fields });
+        } else {
+          toast('Choose an image first', true);
+          return;
+        }
+        hideModal('popup-modal');
+        toast('Popup saved');
+        viewMobileApp();
+      } catch (err) {
+        toast(`Couldn’t save: ${err.message}`, true);
+      } finally { btn.loading = false; }
+    }
 
     function bannerModal() {
       return `<s-modal id="banner-modal" heading="Banner">
@@ -2376,17 +2501,19 @@
       </s-modal>`;
     }
 
-    function renderLinkValue(type, value = '') {
-      const host = byId('banner-link-value');
+    // Link picker for the banner modal (prefix "banner") and the popup modal ("popup").
+    function renderLinkValue(type, value = '', prefix = 'banner') {
+      const host = byId(`${prefix}-link-value`);
+      const id = `${prefix}-link`;
       if (type === 'collection') {
         host.innerHTML = collections
-          ? `<s-select id="banner-link" label="Collection"><s-option value="">Choose…</s-option>${collections.map((c) =>
+          ? `<s-select id="${id}" label="Collection"><s-option value="">Choose…</s-option>${collections.map((c) =>
               `<s-option value="${esc(c.handle)}" ${c.handle === value ? 'selected' : ''}>${esc(c.title)}</s-option>`).join('')}</s-select>`
-          : `<s-text-field id="banner-link" label="Collection handle" value="${esc(value)}" details="From the collection’s web address: store.mediko.ph/collections/<handle>"></s-text-field>`;
+          : `<s-text-field id="${id}" label="Collection handle" value="${esc(value)}" details="From the collection’s web address: store.mediko.ph/collections/<handle>"></s-text-field>`;
       } else if (type === 'product') {
-        host.innerHTML = `<s-text-field id="banner-link" label="Product handle" value="${esc(value)}" details="From the product’s web address: store.mediko.ph/products/<handle>"></s-text-field>`;
+        host.innerHTML = `<s-text-field id="${id}" label="Product handle" value="${esc(value)}" details="From the product’s web address: store.mediko.ph/products/<handle>"></s-text-field>`;
       } else if (type === 'url') {
-        host.innerHTML = `<s-url-field id="banner-link" label="Web address" value="${esc(value)}" placeholder="https://"></s-url-field>`;
+        host.innerHTML = `<s-url-field id="${id}" label="Web address" value="${esc(value)}" placeholder="https://"></s-url-field>`;
       } else host.innerHTML = '';
     }
 
@@ -2446,6 +2573,38 @@
     let deleting = null;
     function wire() {
       on('add-banner', 'click', () => openBanner(null));
+      on('add-popup', 'click', openPopup);
+      on('edit-popup', 'click', openPopup);
+      on('popup-save', 'click', savePopup);
+      on('popup-link-type', 'change', (e) => renderLinkValue(e.currentTarget.value, '', 'popup'));
+      on('popup-file', 'change', (e) => {
+        const f = e.currentTarget.files[0];
+        const preview = byId('popup-preview');
+        if (!f) { preview.hidden = !data.popup; if (data.popup) preview.src = data.popup.image; return; }
+        preview.src = URL.createObjectURL(f);
+        preview.hidden = false;
+      });
+      on('delete-popup', 'click', () => showModal('popup-delete-modal'));
+      on('popup-delete-confirm', 'click', async () => {
+        loading(true);
+        try {
+          await api('/api/mobile-app/popup', { method: 'DELETE' });
+          hideModal('popup-delete-modal');
+          toast('Popup deleted');
+          viewMobileApp();
+        } catch (err) { toast(`Couldn’t delete: ${err.message}`, true); } finally { loading(false); }
+      });
+      on('social-save', 'click', async (e) => {
+        const btn = e.currentTarget;
+        const socialLinks = data.socialNetworks.map((n) => ({ network: n, url: String(byId(`social-${n}`).value || '').trim() }));
+        btn.loading = true;
+        try {
+          await api('/api/mobile-app/config', { method: 'PUT', body: { socialLinks } });
+          data.config.socialLinks = socialLinks.filter((l) => l.url);
+          toast('Social links saved');
+          render();
+        } catch (err) { toast(`Couldn’t save: ${err.message}`, true); } finally { btn.loading = false; }
+      });
       on('banner-save', 'click', saveBanner);
       on('banner-link-type', 'change', (e) => renderLinkValue(e.currentTarget.value));
       on('banner-file', 'change', (e) => {

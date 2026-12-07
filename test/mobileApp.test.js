@@ -89,3 +89,41 @@ test("manilaToday uses Manila time (UTC+8)", () => {
   assert.equal(manilaToday(new Date("2026-11-30T16:30:00Z")), "2026-12-01");
   assert.equal(manilaToday(new Date("2026-11-30T15:30:00Z")), "2026-11-30");
 });
+
+test("validatePopupFields: button text needs a link and is capped", () => {
+  const { validatePopupFields } = require("../lib/mobileApp");
+  assert.equal(validatePopupFields({ button_text: "Shop now", link_type: "none" }).error, "Add a link for the button, or leave the button text empty.");
+  assert.match(validatePopupFields({ button_text: "x".repeat(31), link_type: "collection", link_value: "collagen" }).error, /30 characters/);
+  const ok = validatePopupFields({ button_text: " Shop now ", link_type: "collection", link_value: "Collagen" });
+  assert.equal(ok.value.button_text, "Shop now");
+  assert.equal(ok.value.link_value, "collagen");
+  assert.equal(validatePopupFields({}).value.button_text, "");
+});
+
+test("validateSocialLinks: https only, known networks, display order, blanks dropped", () => {
+  const { validateSocialLinks } = require("../lib/mobileApp");
+  assert.match(validateSocialLinks([{ network: "myspace", url: "https://a.b" }]).error, /Unknown/);
+  assert.match(validateSocialLinks([{ network: "facebook", url: "http://facebook.com/x" }]).error, /https/);
+  assert.match(validateSocialLinks([{ network: "facebook", url: "facebook" }]).error, /full web address/);
+  assert.deepEqual(validateSocialLinks([]).value, []);
+  const v = validateSocialLinks([
+    { network: "youtube", url: "https://youtube.com/@medikoph" },
+    { network: "tiktok", url: "" },
+    { network: "facebook", url: "https://facebook.com/medikoph" },
+  ]).value;
+  assert.deepEqual(v.map((x) => x.network), ["facebook", "youtube"]);
+  assert.equal(validateSocialLinks("nope").error, "Social links must be a list.");
+});
+
+test("popupJson / publicPopup: only live popups reach the app, version changes on edit", () => {
+  const { popupJson, publicPopup } = require("../lib/mobileApp");
+  const row = { id: 3, file_name: "banner-1-abc.jpg", width: 1080, height: 1350, alt: "Sale", button_text: "Shop", link_type: "collection", link_value: "collagen", starts_on: null, ends_on: null, active: 1, updated_at: new Date(1000) };
+  const live = popupJson(row, "https://g.example", "2026-12-07");
+  assert.equal(live.state, "live");
+  assert.equal(live.version, "3-1000");
+  assert.deepEqual(publicPopup(live), { id: 3, version: "3-1000", image: "https://g.example/app-media/banner-1-abc.jpg", width: 1080, height: 1350, alt: "Sale", buttonText: "Shop", link: { type: "collection", value: "collagen" } });
+  assert.equal(popupJson({ ...row, updated_at: new Date(2000) }, "https://g.example", "2026-12-07").version, "3-2000");
+  assert.equal(publicPopup(popupJson({ ...row, active: 0 }, "https://g.example", "2026-12-07")), null);
+  assert.equal(publicPopup(popupJson({ ...row, ends_on: "2026-12-01" }, "https://g.example", "2026-12-07")), null);
+  assert.equal(popupJson(null), null);
+});
