@@ -2276,6 +2276,8 @@
     const stat = (label, value, hint) => `<s-section><s-stack gap="small-200"><s-text color="subdued">${esc(label)}</s-text><s-heading>${esc(value)}</s-heading>${hint ? `<s-text color="subdued">${esc(hint)}</s-text>` : ''}</s-stack></s-section>`;
     const r = d.run.running ? d.run : d.lastRun;
     const runText = !r ? 'Not run yet.'
+      : d.run.running && r.phase === 'login' ? 'Checking the WordPress login…'
+      : d.run.running && r.phase === 'reading' ? `Reading mediko.ph articles… ${num(r.read)} so far (takes a minute or two).`
       : d.run.running ? `Matching… ${num(r.done + r.failed)} of ${num(r.total)} done${r.failed ? ` (${num(r.failed)} failed)` : ''}.`
       : `Last run ${fmtDate(r.finishedAt)} by ${esc(r.by || '—')}: ${num(r.done)} matched${r.failed ? `, ${num(r.failed)} failed` : ''}${r.error ? `. Stopped: ${esc(r.error)}` : ''}.`;
     const todo = c.pending + c.failed;
@@ -2286,6 +2288,7 @@
       <s-button slot="secondary-actions" id="am-sync" ${!d.configured || d.run.running ? 'disabled' : ''}>Check mediko.ph for changes</s-button>
       <s-stack gap="base">
       ${pageTitle('Article matching')}
+      ${!d.run.running && d.lastRun?.error ? `<s-banner tone="critical" heading="The last run stopped">${esc(d.lastRun.error)}</s-banner>` : ''}
       ${d.configured ? '' : '<s-banner tone="warning">Not set up on the server: WP_MATCHER_USER, WP_MATCHER_PASSWORD and ANTHROPIC_API_KEY must be in the gateway .env.</s-banner>'}
       <s-banner tone="info">Claude reads each mediko.ph article (blog posts, Sakit, Sintomas, Lunas, Gamot, Nutrisyon, Procedure) and picks up to 4 store products that fit it. The app shows them under the article, and the article under the product. Articles set to <b>Matched by: Staff</b> in WordPress are never changed. Edited articles are matched again.</s-banner>
       <s-grid gap="base" gridTemplateColumns="repeat(auto-fit, minmax(11rem, 1fr))">
@@ -2301,6 +2304,14 @@
           <s-text color="subdued">Model: ${esc(d.model)}</s-text>
         </s-stack>
       </s-section>
+      ${d.recentMatches?.length ? `<s-section heading="Latest matches" padding="none"><s-table>
+        <s-table-header-row><s-table-header listSlot="primary">Article</s-table-header><s-table-header>Products</s-table-header><s-table-header>Why</s-table-header><s-table-header>Matched</s-table-header></s-table-header-row>
+        <s-table-body>${d.recentMatches.map((m) => `<s-table-row>
+          <s-table-cell><s-stack gap="none"><s-link href="${esc(m.link)}" target="_blank">${esc(m.title || `#${m.id}`)}</s-link><s-link href="${esc(m.editUrl)}" target="_blank">Edit in WordPress</s-link></s-stack></s-table-cell>
+          <s-table-cell>${m.products.length ? m.products.map((p) => esc(p.title)).join('<br>') : '<s-text color="subdued">None</s-text>'}</s-table-cell>
+          <s-table-cell><span class="cell-text">${esc(m.reason || '')}</span></s-table-cell>
+          <s-table-cell>${dateCell(m.matchedAt)}</s-table-cell>
+        </s-table-row>`).join('')}</s-table-body></s-table></s-section>` : ''}
       ${d.recentFailures.length ? `<s-section heading="Recent failures"><s-stack gap="small-200">${d.recentFailures.map((f) => `<s-text>${esc(f.title || `#${f.wp_id}`)} <s-text color="subdued">· ${esc(f.error || '')}</s-text></s-text>`).join('')}</s-stack></s-section>` : ''}
     </s-stack></s-page>
     <s-modal id="am-run-modal" heading="Match articles">
