@@ -2312,6 +2312,16 @@
           <s-table-cell><span class="cell-text">${esc(m.reason || '')}</span></s-table-cell>
           <s-table-cell>${dateCell(m.matchedAt)}</s-table-cell>
         </s-table-row>`).join('')}</s-table-body></s-table></s-section>` : ''}
+      ${d.taps ? `<s-section heading="Product taps from articles" padding="none">
+        <s-box padding="base"><s-text color="subdued">Taps in the app on products shown in an article, last ${num(d.taps.days)} days: ${num(d.taps.total)}.</s-text></s-box>
+        ${d.taps.top.length ? `<s-table>
+        <s-table-header-row><s-table-header listSlot="primary">Article</s-table-header><s-table-header>Product</s-table-header><s-table-header format="numeric">Taps</s-table-header></s-table-header-row>
+        <s-table-body>${d.taps.top.map((t) => `<s-table-row>
+          <s-table-cell>${t.link ? `<s-link href="${esc(t.link)}" target="_blank">${esc(t.title || `#${t.id}`)}</s-link>` : esc(t.title || `#${t.id}`)}</s-table-cell>
+          <s-table-cell>${esc(t.product)}</s-table-cell>
+          <s-table-cell>${num(t.taps)}</s-table-cell>
+        </s-table-row>`).join('')}</s-table-body></s-table>` : ''}
+      </s-section>` : ''}
       ${d.recentFailures.length ? `<s-section heading="Recent failures"><s-stack gap="small-200">${d.recentFailures.map((f) => `<s-text>${esc(f.title || `#${f.wp_id}`)} <s-text color="subdued">· ${esc(f.error || '')}</s-text></s-text>`).join('')}</s-stack></s-section>` : ''}
     </s-stack></s-page>
     <s-modal id="am-run-modal" heading="Match articles">

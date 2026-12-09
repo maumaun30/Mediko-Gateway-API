@@ -4,6 +4,7 @@ const { requireAdmin } = require("../lib/auth");
 const { log } = require("../lib/log");
 const { adminName } = require("../lib/settings");
 const am = require("../lib/articleMatcher");
+const { cartSyncLimiter } = require("../lib/limits");
 
 const HANDLE_RE = /^[a-z0-9][a-z0-9-]{0,254}$/;
 
@@ -18,6 +19,18 @@ module.exports = function register(app) {
     } catch (err) {
       log("error", "related_articles_failed", { message: err.message });
       res.status(500).json({ error: "Couldn't load articles" });
+    }
+  });
+
+  // Public: the app counts a tap on a product shown in an article. 204 whether or not it counted, so callers learn nothing.
+  app.post("/api/app/articles/tap", cartSyncLimiter, async (req, res) => {
+    const tap = am.validateTap(req.body);
+    if (!tap) return res.status(400).json({ error: "Bad tap" });
+    res.status(204).end();
+    try {
+      await am.recordTap(tap);
+    } catch (err) {
+      log("error", "article_tap_failed", { message: err.message });
     }
   });
 
